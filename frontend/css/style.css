@@ -265,6 +265,11 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .tutCard b{font-size:10px;letter-spacing:.3em;color:var(--neon)}
 .tutCard p{font-size:14px;line-height:1.5;margin:10px 0 16px}
 .tutCard button{min-height:46px;width:100%;margin-bottom:8px;font-size:11px;letter-spacing:.16em}
+.tutProgress{height:4px;margin-top:10px;overflow:hidden;background:#ffffff18}
+.tutProgress i{display:block;width:25%;height:100%;background:var(--neon);transition:width .2s ease}
+.tutActions{display:flex;gap:8px}
+.tutCard .tutActions button{flex:1}
+.tutCard button:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:640px){#mini{width:104px;height:104px;top:auto;right:auto;bottom:210px;left:12px}#tut{padding:14px}}
 
 .settings{display:grid;gap:10px;margin:6px 0 10px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}

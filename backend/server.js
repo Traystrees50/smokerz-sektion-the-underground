@@ -460,8 +460,8 @@ app.get('/api/week', (_req, res) => {
   const week = Math.floor(Date.now() / 604800000);
   const roster = [
     { kind: 'buds', label: 'DOUBLE BUDS', blurb: 'every pickup pays double', mult: 2 },
-    { kind: 'mythic', label: 'LEGEND WEEK', blurb: 'rare spawns are denser', mult: 1 },
-    { kind: 'xp', label: 'XP SURGE', blurb: 'double XP on everything', mult: 2 },
+    { kind: 'mythic', label: 'RARE BOUNTY', blurb: 'rare and better finds pay double buds', mult: 2 },
+    { kind: 'xp', label: 'XP SURGE', blurb: 'double XP on pickups', mult: 2 },
     { kind: 'market', label: 'MARKET WEEK', blurb: 'shops are 25% off', mult: 0.75 },
   ];
   res.json({ week, ...roster[week % roster.length] });

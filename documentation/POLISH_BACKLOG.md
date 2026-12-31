@@ -15,6 +15,14 @@ issues here so the next session can pick up where it left off.
 - Render chat messages as text and restore the crouch animation scale.
 - Refresh game assets from the network when available, with a scoped offline
   cache and service worker registration that works under different base paths.
+- Smooth player and NPC movement, animate their limbs, and add NPC portraits.
+- Add rarity rings, active story markers, and a daily district survey with
+  checkpoints and rewards.
+- Add journal missions for surveys, warehouses, and the Supply Run. Save story
+  progress locally so the story also works on the static host.
+- Apply weekly event bonuses on the static host and fix repeated challenge
+  payouts and daily resets.
+- Improve time trial feedback and pause the journal while it is open.
 
 ## Next priorities
 

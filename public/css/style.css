@@ -584,3 +584,14 @@ button.primary:active{transform:translateY(1px) scale(.99)}
   #hud .stat i{font-size:7px;letter-spacing:.02em}
   #hud button{min-width:50px;padding:0 4px;font-size:8px;letter-spacing:.03em}
 }
+
+.surveyCard{display:grid;gap:6px;margin:12px 0 18px;padding:14px;border:1px solid #7fd7ff55;
+  border-radius:8px;background:linear-gradient(125deg,#17303caa,#090e12e8 75%);color:var(--ink)}
+.surveyTag{color:#7fd7ff;font-size:9px;font-weight:800;letter-spacing:.18em}
+.surveyCard>b{font-size:17px}
+.surveyCard p{margin:0;color:var(--dim);font-size:12px;line-height:1.5}
+.surveyFooter{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.surveyFooter span{color:#b8e7ff;font-size:11px}
+.npcDialogue{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:12px;margin-bottom:12px}
+#npcPortrait{width:76px;height:76px;border:1px solid #ffffff24;border-radius:8px}
+#npcBox .npcDialogue p{margin:0}

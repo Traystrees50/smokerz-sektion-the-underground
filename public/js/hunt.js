@@ -170,7 +170,8 @@ export function createHunt({ scene, heightAt, rnd, districts, onDiscover }) {
     mesh.position.set(x, y, z);
     mesh.traverse((n) => { if (n.isMesh) n.castShadow = false; });
     const key = M(RARITY[t.rarity].color, RARITY[t.rarity].color, 1.1);
-    mesh.userData = { id: `h${entries.length}`, typeId, rarity: t.rarity, name: t.name, base: y, taken: false, hint: t.hint, hub: key, district: opts.district || '' };
+    mesh.userData = { id: `h${entries.length}`, typeId, rarity: t.rarity, name: t.name, base: y,
+      baseScale: mesh.scale.clone(), ground: heightAt(x, z), taken: false, hint: t.hint, hub: key, district: opts.district || '' };
     scene.add(mesh);
     entries.push(mesh);
     return mesh;

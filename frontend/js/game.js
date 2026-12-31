@@ -152,6 +152,16 @@ const hunt = createHunt({
   onDiscover: (e) => toast(`puzzle solved — the stash opened near the vault (${e?.x?.toFixed(0)}, ${e?.z?.toFixed(0)})`),
 });
 const items = hunt.entries;
+const itemRingGeometry = new THREE.RingGeometry(0.68, 0.74, 24);
+itemRingGeometry.rotateX(-Math.PI / 2);
+const itemRings = new THREE.InstancedMesh(itemRingGeometry,
+  new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }),
+  items.length + 256);
+itemRings.frustumCulled = false;
+itemRings.count = 0;
+scene.add(itemRings);
+const ringTransform = new THREE.Object3D();
+const rarityColors = Object.fromEntries(Object.entries(RARITY).map(([id, r]) => [id, new THREE.Color(r.color)]));
 
 const story = createStory({ scene, heightAt, districts: DISTRICTS });
 const PLOT_LINES = [
@@ -169,6 +179,12 @@ const npcSys = createNPCs({ scene, heightAt });
 const npcQuest = { npc: null, typeId: null, need: 3, got: 0, reward: 120 };
 const npcBox = document.getElementById('npcBox');
 const challenges = makeChallenges(localStorage.getItem('sz-id') || 'anon');
+function refreshChallenges() {
+  const fresh = makeChallenges(state.id);
+  for (const period of ['daily', 'weekly']) {
+    if (challenges[period].key !== fresh[period].key) challenges[period] = fresh[period];
+  }
+}
 
 /* ---------- audio (see /audio/sfx.js) ---------- */
 
@@ -210,11 +226,13 @@ prog.progress = {};
 function discovered(e) {
   huntProgress.found.push({ id: e.userData.id, typeId: e.userData.typeId, rarity: e.userData.rarity, x: +e.position.x.toFixed(1), z: +e.position.z.toFixed(1), d: e.userData.district, ts: Date.now() });
   huntProgress.book[e.userData.typeId] = (huntProgress.book[e.userData.typeId] || 0) + 1;
-  const ch = challenges;
-  if (ch.daily.typeId === e.userData.typeId) ch.daily.got++;
-  if (ch.weekly.typeId === e.userData.typeId) ch.weekly.got++;
-  if (ch.daily.got === ch.daily.need) { state.buds += ch.daily.reward; toast(`DAILY DONE · +${ch.daily.reward} buds`); }
-  if (ch.weekly.got === ch.weekly.need) { state.buds += ch.weekly.reward; toast(`WEEKLY DONE · +${ch.weekly.reward} buds`); }
+  refreshChallenges();
+  for (const period of ['daily', 'weekly']) {
+    const ch = challenges[period];
+    if (ch.typeId !== e.userData.typeId || ch.got >= ch.need) continue;
+    ch.got++;
+    if (ch.got === ch.need) { state.buds += ch.reward; toast(`${period.toUpperCase()} DONE · +${ch.reward} buds`); }
+  }
   const totals = TYPES.map((t) => [t.id, items.filter((i) => i.userData.typeId === t.id).length]);
   for (const [id, total] of totals) {
     if (total && (huntProgress.book[id] || 0) === total) {
@@ -1076,6 +1094,7 @@ Object.defineProperty(state, 'found', { get: () => huntProgress.found });
 state.completed = {};
 
 const rig = new THREE.Group();
+let gaitPhase = 0, gaitStrength = 0;
 const skinMat = new THREE.MeshStandardMaterial({ color: '#c98d63', roughness: 0.8 });
 const bodyMat = new THREE.MeshStandardMaterial({ color: '#39ff9b', roughness: 0.8 });
 const pantsMat = new THREE.MeshStandardMaterial({ color: '#2a3138', roughness: 0.9 });
@@ -1125,10 +1144,10 @@ armGeo.translate(0, -0.26, 0);
 const armL = new THREE.Mesh(armGeo, armMat);
 armL.position.set(-0.38, 1.4, 0); armL.castShadow = true; rig.add(armL);
 const armR = armL.clone(); armR.position.x = 0.38; rig.add(armR);
-rig.add(box(0.13, 0.14, 0.15, skinMat, -0.38, 0.86, 0.01));   // hands
-rig.add(box(0.13, 0.14, 0.15, skinMat, 0.38, 0.86, 0.01));
-rig.add(box(0.19, 0.12, 0.2, bodyMat, -0.38, 1.38, 0));      // shoulder caps
-rig.add(box(0.19, 0.12, 0.2, bodyMat, 0.38, 1.38, 0));
+for (const arm of [armL, armR]) {
+  arm.add(box(0.13, 0.14, 0.15, skinMat, 0, -0.55, 0.01));
+  arm.add(box(0.19, 0.12, 0.2, bodyMat, 0, -0.02, 0));
+}
 
 const legGeo = new THREE.BoxGeometry(0.21, 0.52, 0.22);
 legGeo.translate(0, -0.26, 0);
@@ -1138,13 +1157,11 @@ const legR = legL.clone(); legR.position.x = 0.16; rig.add(legR);
 
 const shoeGeo = new THREE.BoxGeometry(0.24, 0.13, 0.42);
 const shoeL = new THREE.Mesh(shoeGeo, shoeMat);
-shoeL.position.set(-0.16, 0.07, 0.06); shoeL.castShadow = true; rig.add(shoeL);
-const shoeR = shoeL.clone(); shoeR.position.x = 0.16; rig.add(shoeR);
-rig.add(box(0.25, 0.05, 0.44, soleMat, -0.16, 0.025, 0.06));  // soles
-rig.add(box(0.25, 0.05, 0.44, soleMat, 0.16, 0.025, 0.06));
-for (const sx of [-0.16, 0.16]) {
-  for (let i = 0; i < 3; i++) rig.add(box(0.16, 0.02, 0.02, metalSmall, sx, 0.13, 0.12 + i * 0.07)); // laces
-}
+shoeL.position.set(0, -0.63, 0.06); shoeL.castShadow = true;
+shoeL.add(box(0.25, 0.05, 0.44, soleMat, 0, -0.045, 0));
+for (let i = 0; i < 3; i++) shoeL.add(box(0.16, 0.02, 0.02, metalSmall, 0, 0.06, 0.06 + i * 0.07));
+const shoeR = shoeL.clone();
+legL.add(shoeL); legR.add(shoeR);
 
 const hatGroup = new THREE.Group();
 hatGroup.position.y = 2.12;
@@ -1300,11 +1317,28 @@ loadCommunity().then(({ creators, news }) => {
   community.creatorPoints.forEach((p) => community.points.push({ x: p.x, z: p.z, label: p.label, kind: 'profile', creator: p.creator }));
 });
 fetch(API('/api/events')).then((r) => r.json()).then((evs) => { newsDB.push(...evs.map((e) => ({ title: `EVENT · ${e.title}`, body: e.body || '' }))); }).catch(() => {});
-fetch(API('/api/week')).then((r) => r.json()).then((wk) => {
+const localWeek = () => {
+  const week = Math.floor(Date.now() / 604800000);
+  const events = [
+    { kind: 'buds', label: 'DOUBLE BUDS', blurb: 'every pickup pays double', mult: 2 },
+    { kind: 'mythic', label: 'RARE BOUNTY', blurb: 'rare and better finds pay double buds', mult: 2 },
+    { kind: 'xp', label: 'XP SURGE', blurb: 'double XP on pickups', mult: 2 },
+    { kind: 'market', label: 'MARKET WEEK', blurb: 'shops are 25% off', mult: 0.75 },
+  ];
+  return { week, ...events[week % events.length] };
+};
+function showWeek(wk) {
+  if (!wk?.kind) return;
   state.week = wk;
   const bar = document.getElementById('weekBar');
-  if (bar) { bar.innerHTML = `<b>${wk.label}</b> ${wk.blurb}`; bar.classList.remove('hidden'); }
-}).catch(() => {});
+  if (bar) {
+    const label = document.createElement('b'); label.textContent = wk.label;
+    bar.replaceChildren(label, ' ' + wk.blurb); bar.classList.remove('hidden');
+  }
+}
+showWeek(localWeek());
+setInterval(() => showWeek(localWeek()), 60000);
+fetch(API('/api/week')).then((r) => r.json()).then(showWeek).catch(() => {});
 fetch(API('/api/hunt/custom')).then((r) => r.json()).then((rows) => { for (const r of rows) { try { hunt.place(r.type, r.x, r.z, {}); } catch {} } }).catch(() => {});
 setInterval(() => loadCommunity().then(({ creators, news }) => { creatorsDB = creators || []; newsDB = news || []; renderPeople(); }), 60000);
 for (const lot of world.lots) {
@@ -1510,24 +1544,28 @@ function updatePlayer(dt) {
     }
   }
 
-  if (moving) player.yaw = Math.atan2(dir.x, dir.z);
+  if (moving) {
+    const targetYaw = Math.atan2(dir.x, dir.z);
+    const turn = Math.atan2(Math.sin(targetYaw - player.yaw), Math.cos(targetYaw - player.yaw));
+    player.yaw += turn * (1 - Math.exp(-dt * 14));
+  }
   rig.position.copy(player.pos);
   footBlob.position.set(player.pos.x, heightAt(player.pos.x, player.pos.z) + 0.03, player.pos.z);
   footBlob.scale.setScalar(player.onGround ? 1 : 0.7);
   rig.rotation.y = player.yaw;
-  if (!state.inCar) {
-    const bob = player.crouch ? 0.28 : 0;
-    rig.scale.set(1, player.crouch ? 0.74 : 1, 1);
-    rig.position.y -= bob;
-  }
   // landing squash
   player.squash = Math.max(0, player.squash - dt * 4.2);
   const squash = 1 - player.squash * 0.22;
   rig.scale.set(1 / Math.max(0.82, squash) ** 0.35, squash * (player.crouch ? 0.74 : 1), 1 / Math.max(0.82, squash) ** 0.35);
 
-  const cadence = player.sprint ? 0.026 : 0.014;
+  const speed = Math.hypot(player.vel.x, player.vel.z);
+  const targetGait = player.onGround ? clamp(speed / 7.2, 0, 1.35) : 0;
+  gaitStrength = lerp(gaitStrength, targetGait, 1 - Math.exp(-dt * 12));
+  gaitPhase += dt * (5 + speed * 0.65);
   const air = !player.onGround && !state.inCar;
-  const swing = Math.sin(performance.now() * cadence) * (moving ? (player.sprint ? 1.15 : 0.72) : 0);
+  const swing = Math.sin(gaitPhase) * gaitStrength * 0.72;
+  rig.rotation.x = lerp(rig.rotation.x, clamp(speed / 10.4, 0, 1) * 0.09, clamp(dt * 8, 0, 1));
+  rig.rotation.z = Math.cos(gaitPhase) * gaitStrength * 0.035;
   if (air) {
     legL.rotation.x = -0.5; legR.rotation.x = 0.28;
     armL.rotation.x = -0.9; armR.rotation.x = -0.9;
@@ -1645,13 +1683,56 @@ function plotText() {
   document.getElementById('plot').innerHTML = `<b>${title}</b><span>${hint}</span>`;
 }
 
-async function storyBoot() {
+const STORY_REWARDS = [60, 120, 140, 180, 220, 400];
+let storySyncing = false;
+function updatePlot() {
+  const beat = story.beat();
+  plotState = beat ? { title: `THE SUPPLY RUN ${story.step + 1}/${story.beats.length}`, hint: beat.text }
+    : { title: 'THE SUPPLY RUN · done', hint: 'seal delivered · retainer secured' };
+  plotText();
+}
+async function syncStoryToServer() {
+  if (storySyncing) return;
+  storySyncing = true;
   try {
-    const s = await fetch(API('/api/story/' + encodeURIComponent(state.id))).then((r) => r.json());
-    story.step = s.step || 0;
-    plotState = s.done ? { title: 'THE SUPPLY RUN · done', hint: 'the Row pays you a retainer' } : { title: `THE SUPPLY RUN ${s.step + 1}/${s.total}`, hint: s.beat?.hint || '' };
-    plotText();
-  } catch {}
+    const res = await fetch(API('/api/story/' + encodeURIComponent(state.id)), { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return;
+    const remote = await res.json();
+    if (!Number.isInteger(remote.step)) return;
+    if (remote.step > story.step) {
+      story.step = Math.min(remote.step, story.beats.length);
+      state.missions.storyStep = story.step;
+      if (story.step === story.beats.length) state.missions.story = 'done';
+      reconcileFieldMissions();
+      updatePlot(); save();
+    }
+    for (let step = remote.step; step < story.step; step++) {
+      const reply = await fetch(API('/api/story'), { method: 'POST', signal: AbortSignal.timeout(4000),
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: state.id, step }) });
+      if (!reply.ok || !(await reply.json()).ok) break;
+    }
+  } catch { /* The local story remains playable while the server is offline. */ }
+  finally { storySyncing = false; }
+}
+function storyBoot() {
+  const saved = state.missions.story === 'done' ? story.beats.length : Number(state.missions.storyStep) || 0;
+  story.step = clamp(saved, 0, story.beats.length);
+  updatePlot();
+  reconcileFieldMissions();
+  syncStoryToServer();
+}
+
+function reconcileFieldMissions() {
+  const counts = {
+    supplyrun: story.step,
+    warehouse3: Object.keys(state.missions).filter((key) => key.startsWith('wh_') && state.missions[key] === 'done').length,
+  };
+  for (const [id, count] of Object.entries(counts)) {
+    const mission = missionById(id);
+    if (!mission || prog.done[id]) continue;
+    prog.progress[id] = Math.max(prog.progress[id] || 0, count);
+    if (prog.progress[id] >= mission.need) completeMission(mission);
+  }
 }
 
 function advanceStory() {
@@ -1660,28 +1741,19 @@ function advanceStory() {
   if (!beat) return;
   const [who, line] = PLOT_LINES[step] || ['', ''];
   toast(`${who} · ${line}`, 5200);
-  fetch(API('/api/story'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: state.id, step }) })
-    .then((r) => r.json())
-    .then((res) => {
-      if (!res.ok) return;
-      state.buds += res.reward || 0;
-      story.step = res.step;
-      if (res.done) {
-        state.missions.story = 'done';
-        addRes('chain', 1);
-        pushAch('story_done');
-        plotState = { title: 'THE SUPPLY RUN · done', hint: 'seal delivered · retainer secured' };
-        toast(`SEAL DELIVERED · +${res.reward} buds · gold chain unlocked`, 5000);
-        state.cosmetics.chain = true;
-        applyCosmetics?.();
-      } else {
-        plotState = { title: `THE SUPPLY RUN ${res.step + 1}/${story.beats.length}`, hint: res.next?.hint || '' };
-        toast(`+${res.reward} buds`);
-      }
-      plotText(); syncHud(); save();
-      bumpMissions('story', 1);
-    })
-    .catch(() => toast('story server asleep — try again'));
+  const reward = STORY_REWARDS[step] || 0;
+  state.buds += reward;
+  story.step = step + 1;
+  state.missions.storyStep = story.step;
+  if (story.step >= story.beats.length) {
+    state.missions.story = 'done';
+    addRes('chain', 1); pushAch('story_done');
+    state.cosmetics.chain = true; applyCosmetics();
+    toast(`SEAL DELIVERED · +${reward} buds · gold chain unlocked`, 5000);
+  } else toast(`+${reward} buds`);
+  updatePlot(); syncHud(); save();
+  bumpMissions('story', 1);
+  syncStoryToServer();
 }
 
 let plotState = { title: 'THE SUPPLY RUN', hint: '' };
@@ -1804,6 +1876,7 @@ function interact() {
 
 function talkTo(npc) {
   const { text, done } = npcSys.line(npc);
+  npcSys.drawPortrait(document.getElementById('npcPortrait'), npc);
   document.getElementById('npcName').textContent = npc.name;
   document.getElementById('npcText').textContent = text;
   npcBox.classList.remove('hidden');
@@ -1868,7 +1941,7 @@ function collect(mesh) {
   combo.n = now - combo.at < 20000 ? combo.n + 1 : 1;
   combo.at = now;
   const comboBonus = combo.n >= 3 ? Math.min(50, (combo.n - 2) * 5) : 0;
-  const bud = Math.round((RARITY[mesh.userData.rarity] || RARITY.common).buds * weekMult()) + comboBonus;
+  const bud = Math.round((RARITY[mesh.userData.rarity] || RARITY.common).buds * budMult(mesh.userData.rarity)) + comboBonus;
   state.buds += bud;
   burst(mesh.position, (RARITY[mesh.userData.rarity] || RARITY.common).color);
   if (comboBonus) toast(`COMBO x${combo.n} · +${comboBonus} bonus buds`);
@@ -1876,7 +1949,7 @@ function collect(mesh) {
   discovered(mesh);
   prog.stats.finds++;
   prog.stats.byRarity[mesh.userData.rarity] = (prog.stats.byRarity[mesh.userData.rarity] || 0) + 1;
-  addXp(prog, Math.round(({ common: 6, uncommon: 10, rare: 18, epic: 40, legendary: 80, mythic: 160 }[mesh.userData.rarity] || 6) * weekMult()), levelUp);
+  addXp(prog, Math.round(({ common: 6, uncommon: 10, rare: 18, epic: 40, legendary: 80, mythic: 160 }[mesh.userData.rarity] || 6) * xpMult()), levelUp);
   bumpMissions('type', mesh.userData.typeId);
   stepQuests(mesh.userData.typeId);
   checkAch();
@@ -1953,7 +2026,9 @@ function pushAch(key) {
   state.ach[key] = 1;
   fetch(API('/api/achievements'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: state.id, key }) }).catch(() => {});
 }
-const weekMult = () => (state.week?.kind === 'buds' || state.week?.kind === 'xp' ? 2 : 1);
+const budMult = (rarity) => state.week?.kind === 'buds' ||
+  (state.week?.kind === 'mythic' && ['rare', 'epic', 'legendary', 'mythic'].includes(rarity)) ? 2 : 1;
+const xpMult = () => state.week?.kind === 'xp' ? 2 : 1;
 const priceMult = () => (state.week?.kind === 'market' ? 0.75 : 1);
 
 function checkAch() {
@@ -1979,6 +2054,7 @@ function bumpMissions(kind, value) {
 }
 function completeMission(m) {
   prog.done[m.id] = 1;
+  if (prog.active === m.id) prog.active = null;
   state.buds += m.buds;
   addXp(prog, m.xp, levelUp);
   if (m.unlock) grant(m.unlock);
@@ -2718,6 +2794,101 @@ const beacons = document.createElement('div');
 beacons.innerHTML = '<div id="beacon" class="hidden"></div><div id="beaconLbl" class="hidden"></div>';
 document.body.appendChild(beacons);
 
+/* Daily field survey */
+const SURVEY_TRACK = 'district-survey';
+const SURVEY_DISTRICTS = ['docks', 'bazaar', 'green', 'arena'];
+const surveyMarker = new THREE.Group();
+const surveyRing = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.85, 36),
+  new THREE.MeshBasicMaterial({ color: '#7fd7ff', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+surveyRing.rotation.x = -Math.PI / 2;
+surveyMarker.add(surveyRing);
+const surveyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.5, 6, 12, 1, true),
+  new THREE.MeshBasicMaterial({ color: '#7fd7ff', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+surveyBeam.position.y = 3;
+surveyMarker.add(surveyBeam);
+const surveyGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.3),
+  new THREE.MeshStandardMaterial({ color: '#7fd7ff', emissive: '#408bb3', emissiveIntensity: 1.2 }));
+surveyMarker.add(surveyGem);
+surveyMarker.visible = false;
+scene.add(surveyMarker);
+let surveyRouteDay = -1, surveyRoute = [];
+
+function currentSurvey() {
+  const day = Math.floor(Date.now() / 86400000);
+  const district = D(SURVEY_DISTRICTS[day % SURVEY_DISTRICTS.length]);
+  if (!state.missions.survey || state.missions.survey.day !== day) {
+    state.missions.survey = { day, step: 0 };
+  }
+  if (surveyRouteDay !== day) {
+    const candidates = items.filter((item) => item.userData.district === district.id);
+    surveyRoute = [];
+    if (candidates.length) surveyRoute.push(candidates[day % candidates.length]);
+    while (surveyRoute.length < 3 && surveyRoute.length < candidates.length) {
+      let best = null, distance = -1;
+      for (const item of candidates) {
+        if (surveyRoute.includes(item)) continue;
+        const d = Math.min(...surveyRoute.map((p) => (p.position.x - item.position.x) ** 2 + (p.position.z - item.position.z) ** 2));
+        if (d > distance) { best = item; distance = d; }
+      }
+      if (!best) break;
+      surveyRoute.push(best);
+    }
+    surveyRouteDay = day;
+  }
+  return { district, progress: state.missions.survey, route: surveyRoute };
+}
+
+function syncSurvey() {
+  const { district, progress, route } = currentSurvey();
+  const done = progress.step >= route.length;
+  document.getElementById('surveyTitle').textContent = district.name + ' field survey';
+  document.getElementById('surveyDesc').textContent = 'Visit the three survey beacons in order. Reward · 75 buds + 80 XP.';
+  document.getElementById('surveyProgress').textContent = done ? 'complete today' : `${progress.step}/${route.length} checkpoints`;
+  const button = document.getElementById('surveyTrack');
+  button.textContent = done ? 'complete' : prog.active === SURVEY_TRACK ? 'stop' : 'track';
+  button.disabled = done || !route.length;
+}
+document.getElementById('surveyTrack').onclick = () => {
+  const { progress, route } = currentSurvey();
+  if (progress.step >= route.length) return;
+  cancelTrial();
+  prog.active = prog.active === SURVEY_TRACK ? null : SURVEY_TRACK;
+  syncJournal(); save();
+  if (prog.active === SURVEY_TRACK) {
+    document.getElementById('journal').classList.add('hidden'); state.playing = true;
+  }
+};
+
+function updateSurvey() {
+  if (prog.active !== SURVEY_TRACK || inside) return;
+  const { district, progress, route } = currentSurvey();
+  const target = route[progress.step];
+  if (!target) { prog.active = null; return; }
+  const x = target.position.x, z = target.position.z, y = target.userData.ground;
+  surveyMarker.visible = true;
+  surveyMarker.position.set(x, y + 0.12, z);
+  surveyGem.position.y = 3.6 + Math.sin(performance.now() * 0.003) * 0.25;
+  surveyGem.rotation.y = performance.now() * 0.0015;
+  surveyRing.scale.setScalar(1 + Math.sin(performance.now() * 0.003) * 0.08);
+  pointBeacon(new THREE.Vector3(x, y + 2, z), `SURVEY ${progress.step + 1}/${route.length}`);
+  if (Math.hypot(player.pos.x - x, player.pos.z - z) > 3) return;
+  progress.step++;
+  if (progress.step >= route.length) {
+    state.buds += 75;
+    addXp(prog, 80, levelUp);
+    bumpMissions('survey', 1);
+    prog.active = null;
+    surveyMarker.visible = false;
+    toast(`${district.name} survey complete · +75 buds +80 XP`, 4500);
+    blip('epic'); syncHud();
+  } else {
+    surveyMarker.visible = false;
+    toast(`Survey checkpoint ${progress.step}/${route.length} · next beacon marked`);
+    blip('rare');
+  }
+  syncJournal(); save();
+}
+
 function syncJournal() {
   const lvlEl = document.getElementById('lvl');
   if (lvlEl) {
@@ -2727,7 +2898,8 @@ function syncJournal() {
     document.querySelector('#xpBar i').style.width = `${clamp((prog.xp / need) * 100, 0, 100)}%`;
   }
   const list = document.getElementById('jList');
-  if (!list || list.parentElement.classList.contains('hidden')) return;
+  if (!list || document.getElementById('journal').classList.contains('hidden')) return;
+  syncSurvey();
   list.innerHTML = '';
   for (const m of MISSIONS) {
     const done = prog.done[m.id];
@@ -2738,7 +2910,15 @@ function syncJournal() {
       <div style="display:flex;gap:8px;align-items:center"><div class="bar"><i style="width:${(got / m.need) * 100}%"></i></div><span style="font-size:10px;color:var(--dim)">${got}/${m.need}</span></div>`;
     const b = document.createElement('button');
     b.textContent = done ? 'done' : prog.active === m.id ? 'tracking' : 'track';
-    if (!done) b.onclick = () => { prog.active = m.id; if (m.type === 'trial') startTrial(m.id); syncJournal(); save(); };
+    if (!done) b.onclick = () => {
+      cancelTrial();
+      prog.active = m.id;
+      if (m.type === 'trial') {
+        startTrial(m.id);
+        document.getElementById('journal').classList.add('hidden'); state.playing = true;
+      }
+      syncJournal(); save();
+    };
     row.appendChild(b);
     list.appendChild(row);
   }
@@ -2751,7 +2931,8 @@ function syncJournal() {
     <div class="invrow"><span>driven m</span><b>${Math.round(s.driven)}</b></div>
     <div class="invrow"><span>blocks placed</span><b>${s.blocks}</b></div>
     <div class="invrow"><span>achievements</span><b>${Object.keys(prog.ach).length}/${ACHIEVEMENT_COUNT}</b></div>`;
-  document.getElementById('jTrack').textContent = prog.active ? `tracking: ${missionById(prog.active)?.title}` : 'no mission tracked';
+  document.getElementById('jTrack').textContent = prog.active === SURVEY_TRACK ? 'tracking: daily field survey'
+    : prog.active ? `tracking: ${missionById(prog.active)?.title || 'mission'}` : 'no mission tracked';
 }
 
 const TRIALS = {
@@ -2760,10 +2941,19 @@ const TRIALS = {
 };
 let trial = null;
 
+function cancelTrial() {
+  if (!trial) return;
+  for (const mesh of trial.meshes) {
+    scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose();
+  }
+  document.getElementById('trial')?.remove();
+  trial = null;
+}
 function startTrial(id) {
   const t = TRIALS[id];
   if (!t) return;
-  trial = { id, i: 0, t0: performance.now(), t, meshes: [] };
+  cancelTrial();
+  trial = { id, i: 0, elapsed: 0, t, meshes: [] };
   for (const [x, z] of t.cps) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.16, 8, 20), new THREE.MeshStandardMaterial({ color: '#e8b53c', emissive: '#e8b53c', emissiveIntensity: 1.2 }));
     ring.rotation.x = Math.PI / 2;
@@ -2771,28 +2961,31 @@ function startTrial(id) {
     scene.add(ring);
     trial.meshes.push(ring);
   }
+  trial.meshes[0].material.color.set('#39ff9b');
+  trial.meshes[0].material.emissive.set('#39ff9b');
   toast(`${t.name} · reach the rings · limit ${t.limit}s`);
   const el = document.createElement('div');
   el.id = 'trial';
   document.body.appendChild(el);
 }
-function updateTrial() {
+function updateTrial(dt) {
   if (!trial) {
     document.getElementById('beacon').classList.add('hidden');
     document.getElementById('beaconLbl').classList.add('hidden');
     return;
   }
   const el = document.getElementById('trial');
-  const secs = ((performance.now() - trial.t0) / 1000);
+  trial.elapsed += dt;
+  const secs = trial.elapsed;
   if (secs > trial.t.limit) {
     el.textContent = `FAILED · ${secs.toFixed(1)}s over ${trial.t.limit}s · press track to retry`;
-    for (const m of trial.meshes) scene.remove(m);
     prog.active = null;
+    for (const m of trial.meshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
     trial = null;
     setTimeout(() => el.remove(), 4000);
     return;
   }
-  el.textContent = `${trial.t.name} · ${trial.i}/${trial.t.cps.length} · ${secs.toFixed(1)}s`;
+  el.textContent = `${trial.t.name} · ${trial.i}/${trial.t.cps.length} · ${(trial.t.limit - secs).toFixed(1)}s left`;
   const cp = trial.t.cps[trial.i];
   const r = trial.meshes[trial.i];
   pointBeacon(r.position, `CHECKPOINT ${trial.i + 1}`);
@@ -2805,7 +2998,11 @@ function updateTrial() {
       if (secs <= trial.t.limit) completeMission(missionById(trial.id));
       setTimeout(() => el.remove(), 3500);
       prog.active = null;
+      for (const m of trial.meshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
       trial = null;
+    } else {
+      trial.meshes[trial.i].material.color.set('#39ff9b');
+      trial.meshes[trial.i].material.emissive.set('#39ff9b');
     }
   }
 }
@@ -2827,6 +3024,15 @@ function pointBeacon(pos, label) {
 
 function objectiveFor(mission) {
   if (!mission) return null;
+  if (mission.type === 'story') {
+    const beat = story.beat();
+    return beat ? { pos: new THREE.Vector3(beat.x, heightAt(beat.x, beat.z) + 2, beat.z), label: 'SUPPLY RUN' } : null;
+  }
+  if (mission.type === 'warehouse') {
+    const door = world.doors.filter((d) => d.kind === 'warehouse' && !state.missions['wh_' + d.name])
+      .sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0];
+    return door ? { pos: new THREE.Vector3(door.x, heightAt(door.x, door.z) + 2, door.z), label: door.name } : null;
+  }
   if (mission.type === 'type') {
     const target = items.filter((i) => !i.userData.taken && mission.types.includes(i.userData.typeId))
       .sort((a, b) => a.position.distanceTo(player.pos) - b.position.distanceTo(player.pos))[0];
@@ -2842,6 +3048,7 @@ function objectiveFor(mission) {
 document.getElementById('btnJournal').onclick = () => {
   document.getElementById('pause').classList.add('hidden');
   document.getElementById('journal').classList.remove('hidden');
+  state.playing = false; keys.clear();
   syncJournal();
 };
 document.getElementById('closeJournal').onclick = () => {
@@ -3022,6 +3229,7 @@ document.getElementById('tutSkip').onclick = () => { tutStep = 0; endTut(); };
 
 /* ============================ BOOK + MAP ============================ */
 function openBook() {
+  refreshChallenges();
   document.getElementById('pause').classList.add('hidden');
   document.getElementById('bookPanel').classList.remove('hidden');
   const grid = document.getElementById('bookGrid');
@@ -3166,6 +3374,7 @@ function animate() {
   requestAnimationFrame(animate);
   const frameDt = clock.getDelta();
   const dt = Math.min(frameDt, 0.05);
+  surveyMarker.visible = false;
 
   if (state.playing) {
     updatePlayer(dt);
@@ -3182,18 +3391,20 @@ function animate() {
       bumpMissions('dist', add);
     } else prog.stats.dist += Math.hypot(player.vel.x, player.vel.z) * dt;
     checkMissions();
-    updateTrial();
-    if (!trial && prog.active) {
+    updateTrial(dt);
+    if (!trial && prog.active && prog.active !== SURVEY_TRACK) {
       const obj = objectiveFor(missionById(prog.active));
       if (obj) pointBeacon(obj.pos, obj.label);
     }
+    if (!trial && prog.active === SURVEY_TRACK) updateSurvey();
   }
 
+  let ringCount = 0;
   for (const it of items) {
     if (it.userData.taken) {
       if (it.userData.pop !== undefined && it.userData.pop < 1) {
         it.userData.pop += dt * 3;
-        it.scale.setScalar(1 + it.userData.pop * 1.4);
+        it.scale.copy(it.userData.baseScale).multiplyScalar(1 + it.userData.pop * 1.4);
         it.rotation.y += dt * 9;
         if (it.userData.pop >= 1) scene.remove(it);
       }
@@ -3202,9 +3413,19 @@ function animate() {
     if (it.position.distanceToSquared(player.pos) > 3600) continue;
     it.rotation.y += dt * 1.6;
     const pulse = 1 + Math.sin(performance.now() * 0.004 + it.position.x * 2) * 0.07;
-    it.scale.setScalar(pulse);
+    it.scale.copy(it.userData.baseScale).multiplyScalar(pulse);
     it.position.y = it.userData.base + Math.sin(performance.now() * 0.0022 + it.position.x) * 0.16;
+    if (ringCount >= itemRings.instanceMatrix.count) continue;
+    ringTransform.position.set(it.position.x, it.userData.ground + 0.08, it.position.z);
+    ringTransform.scale.setScalar(1 + Math.sin(performance.now() * 0.003 + it.position.x) * 0.1);
+    ringTransform.updateMatrix();
+    itemRings.setMatrixAt(ringCount, ringTransform.matrix);
+    itemRings.setColorAt(ringCount, rarityColors[it.userData.rarity]);
+    ringCount++;
   }
+  itemRings.count = ringCount;
+  itemRings.instanceMatrix.needsUpdate = true;
+  if (itemRings.instanceColor) itemRings.instanceColor.needsUpdate = true;
   for (const [id, g] of peers) {
     const d = g.position.distanceTo(player.pos);
     if (d > 140) { g.visible = false; continue; }
@@ -3471,7 +3692,11 @@ function applySave(data) {
     const e = items.find((i) => i.userData.id === id);
     return e ? { id, typeId: e.userData.typeId, rarity: e.userData.rarity, x: +e.position.x.toFixed(1), z: +e.position.z.toFixed(1), d: e.userData.district, ts: Date.now() } : { id };
   });
-  if (data.challenges) Object.assign(challenges.daily, data.challenges.daily || {}), Object.assign(challenges.weekly, data.challenges.weekly || {});
+  refreshChallenges();
+  for (const period of ['daily', 'weekly']) {
+    const saved = data.challenges?.[period];
+    if (saved?.key === challenges[period].key) challenges[period].got = Math.min(saved.got || 0, challenges[period].need);
+  }
   applyCosmetics();
   bodyMat.color.set(state.cosmetics.color || '#39ff9b');
   for (const it of items) if (state.collected.includes(it.userData.id)) { it.userData.taken = true; scene.remove(it); }

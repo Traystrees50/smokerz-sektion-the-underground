@@ -93,7 +93,12 @@ export function createStory({ scene, heightAt, districts }) {
     scene.add(col);
     const prop = build(pos[0], y, pos[1]);
     scene.add(prop);
-    beats.push({ kind, x: pos[0], z: pos[1], group, ring: r, prop, color, text });
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.035, 6, 24),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, toneMapped: false }));
+    crown.rotation.x = Math.PI / 2;
+    crown.position.set(pos[0], y + 5.8, pos[1]);
+    scene.add(crown);
+    beats.push({ kind, x: pos[0], z: pos[1], group, ring: r, halo, col, crown, prop, color, text });
     return beats.length - 1;
   };
 
@@ -120,7 +125,11 @@ export function createStory({ scene, heightAt, districts }) {
       const active = i === step;
       b.ring.visible = i >= step;
       b.prop.visible = i >= step;
+      b.halo.visible = b.col.visible = i >= step;
+      b.crown.visible = active;
       b.ring.material.opacity = active ? 1 : 0.35;
+      b.halo.material.opacity = active ? 0.22 : 0.07;
+      b.col.material.opacity = active ? 0.28 : 0.07;
     });
   }
   paint();
@@ -135,6 +144,10 @@ export function createStory({ scene, heightAt, districts }) {
     for (const b of beats) {
       if (!b.ring.visible) continue;
       b.ring.scale.setScalar(1 + Math.sin(t * 0.003) * 0.06);
+      if (b.crown.visible) {
+        b.crown.position.y = b.col.position.y + 2.3 + Math.sin(t * 0.002) * 0.18;
+        b.crown.rotation.z = t * 0.0005;
+      }
       if (b.prop.userData.spin) b.prop.rotation.y = t * 0.0016;
     }
   }

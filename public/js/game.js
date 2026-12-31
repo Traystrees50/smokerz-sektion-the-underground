@@ -1331,9 +1331,12 @@ for (const lot of world.lots) {
 
 /* ============================ INPUT ============================ */
 const keys = new Set();
+const isTextEntry = (target) => target instanceof Element &&
+  (target.matches('input, textarea, select') || target.isContentEditable);
 addEventListener('keydown', (e) => {
+  if (isTextEntry(e.target) || !state.playing) return;
   keys.add(e.code);
-  if (!state.playing) return;
+  if (e.repeat) return;
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyF') toggleVehicle();
   if (e.code === 'KeyB') { toggleBuild(); renderHotbar(); }
@@ -1344,6 +1347,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'ControlLeft' || e.code === 'KeyX') player.crouch = !player.crouch;
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+document.addEventListener('visibilitychange', () => { if (document.hidden) keys.clear(); });
 
 let camYaw = 0, camPitch = 0.10, dragging = false, lastX = 0, lastY = 0;
 const settings = { sens: Number(localStorage.getItem('sz-sens') || 5), quality: localStorage.getItem('sz-q') || 'normal', sound: localStorage.getItem('sz-snd') !== '0' };
@@ -1518,7 +1523,7 @@ function updatePlayer(dt) {
   // landing squash
   player.squash = Math.max(0, player.squash - dt * 4.2);
   const squash = 1 - player.squash * 0.22;
-  rig.scale.set(1 / Math.max(0.82, squash) ** 0.35, squash, 1 / Math.max(0.82, squash) ** 0.35);
+  rig.scale.set(1 / Math.max(0.82, squash) ** 0.35, squash * (player.crouch ? 0.74 : 1), 1 / Math.max(0.82, squash) ** 0.35);
 
   const cadence = player.sprint ? 0.026 : 0.014;
   const air = !player.onGround && !state.inCar;
@@ -2515,7 +2520,7 @@ document.addEventListener('click', (e) => {
   if (settings.sound && e.target.closest('button')) click();
 }, { passive: true });
 addEventListener('keydown', (e) => {
-  if (!state.playing) return;
+  if (!state.playing || e.repeat || isTextEntry(e.target)) return;
   const map = { Digit1: 'wave', Digit2: 'dance', Digit3: 'point', Digit4: 'smoke' };
   if (map[e.code]) myEmote(map[e.code]);
 });
@@ -2530,7 +2535,9 @@ function connectWS() {
       if (m.t === 'welcome' && m.history) {
         for (const line of m.history) {
           const l = document.createElement('div');
-          l.innerHTML = `<b>${line.name}</b> ${line.text}`;
+          const name = document.createElement('b');
+          name.textContent = line.name;
+          l.append(name, ' ' + line.text);
           chatLog.appendChild(l);
         }
         while (chatLog.children.length > 7) chatLog.firstChild.remove();
@@ -2549,7 +2556,9 @@ function connectWS() {
         for (const id of [...peers.keys()]) if (!ids.has(id)) removePeer(id);
       } else if (m.t === 'chat') {
         const line = document.createElement('div');
-        line.innerHTML = `<b>${m.name}</b> ${m.text}`;
+        const name = document.createElement('b');
+        name.textContent = m.name;
+        line.append(name, ' ' + m.text);
         chatLog.appendChild(line);
         while (chatLog.children.length > 7) chatLog.firstChild.remove();
         peerSay(m.name, m.text);
@@ -2563,17 +2572,27 @@ setInterval(() => {
 }, 90);
 
 addEventListener('keydown', (e) => {
-  if (e.code === 'Enter' && state.playing) {
-    if (chatInput.classList.contains('hidden')) { chatInput.classList.remove('hidden'); chatInput.focus(); }
-    else {
-      const text = chatInput.value.trim();
-      if (text && socket?.readyState === 1) socket.send(JSON.stringify({ t: 'chat', text }));
-      chatInput.value = '';
-      chatInput.classList.add('hidden');
-    }
+  if (e.code === 'Enter' && state.playing && !e.repeat && !isTextEntry(e.target) &&
+      !(e.target instanceof Element && e.target.closest('button, a'))) {
+    e.preventDefault();
+    keys.clear();
+    chatInput.classList.remove('hidden');
+    chatInput.focus();
   }
 });
-chatInput.addEventListener('keydown', (e) => { if (e.code === 'Enter') e.stopPropagation(); });
+function closeChat(send) {
+  const text = chatInput.value.trim();
+  if (send && text && socket?.readyState === 1) socket.send(JSON.stringify({ t: 'chat', text }));
+  chatInput.value = '';
+  chatInput.classList.add('hidden');
+  chatInput.blur();
+}
+chatInput.addEventListener('keydown', (e) => {
+  if (e.code !== 'Enter' && e.code !== 'Escape') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!e.repeat) closeChat(e.code === 'Enter');
+});
 
 async function toggleFriend(slug) {
   const on = !state.friends.includes(slug);
@@ -3145,7 +3164,8 @@ async function pollPlayers() {
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const frameDt = clock.getDelta();
+  const dt = Math.min(frameDt, 0.05);
 
   if (state.playing) {
     updatePlayer(dt);
@@ -3205,7 +3225,7 @@ function animate() {
   }
 
   story.tick(performance.now());
-  watchFps(dt);
+  watchFps(frameDt);
   updateDust(dt);
   for (let i = bursts.length - 1; i >= 0; i--) {
     const b = bursts[i];
@@ -3550,8 +3570,9 @@ function applyQuality() {
   const ratio = settings.quality === 'high' ? Math.min(devicePixelRatio, 2) : settings.quality === 'low' ? 1 : Math.min(devicePixelRatio, 1.5);
   renderer.setPixelRatio(innerWidth < 820 ? Math.min(ratio, 1.2) : ratio);
   renderer.shadowMap.enabled = settings.quality !== 'low';
-  sun.castShadow = settings.quality !== 'low';
-  scene.traverse((o) => { if (o.isMesh) o.castShadow = settings.quality !== 'low' && o.castShadow; });
+  // The renderer controls shadows globally. Keep each object's shadow settings
+  // so switching back from low quality restores its original appearance.
+  renderer.shadowMap.needsUpdate = true;
 }
 {
   const sens = document.getElementById('setSens');
@@ -3561,26 +3582,12 @@ function applyQuality() {
   q.value = settings.quality;
   snd.checked = settings.sound;
   sens.oninput = () => { settings.sens = Number(sens.value); localStorage.setItem('sz-sens', settings.sens); };
-  q.onchange = () => { settings.quality = q.value; localStorage.setItem('sz-q', settings.quality); applyQuality();
-
-// auto-degrade once if the machine is struggling, never auto-upgrade
-var fpsSamples = 0, fpsTime = 0, qualityLocked = false;
-function watchFps(dt) {
-  if (qualityLocked || settings.quality === 'low') return;
-  fpsSamples++;
-  fpsTime += dt;
-  if (fpsTime < 4) return;
-  const fps = fpsSamples / fpsTime;
-  fpsSamples = 0; fpsTime = 0;
-  if (fps < 32) {
-    settings.quality = 'low';
-    localStorage.setItem('sz-q', 'low');
-    document.getElementById('setQuality').value = 'low';
+  q.onchange = () => {
+    settings.quality = q.value;
+    localStorage.setItem('sz-q', settings.quality);
+    fpsSamples = 0; fpsTime = 0; qualityLocked = false;
     applyQuality();
-    qualityLocked = true;
-    toast('quality lowered for smooth play');
-  }
-} };
+  };
   snd.onchange = () => { settings.sound = snd.checked; localStorage.setItem('sz-snd', settings.sound ? '1' : '0'); ambient(settings.sound); };
 }
 applyQuality();
@@ -3588,6 +3595,7 @@ applyQuality();
 // auto-degrade once if the machine is struggling, never auto-upgrade
 var fpsSamples = 0, fpsTime = 0, qualityLocked = false;
 function watchFps(dt) {
+  if (document.hidden || !state.playing || dt > 0.5) { fpsSamples = 0; fpsTime = 0; return; }
   if (qualityLocked || settings.quality === 'low') return;
   fpsSamples++;
   fpsTime += dt;
@@ -3624,7 +3632,9 @@ if (innerWidth < 700) {
 }
 window.__move = move;
 window.__story = story;
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/smokerz-sektion-the-underground/sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker.register(new URL('./sw.js', document.baseURI)).catch(() => {});
+}
 window.__look = (yaw, dist) => { camYaw = yaw; if (dist) player.camDist = dist; };
 window.__collect = (m) => collect(m);
 window.__prog = prog;

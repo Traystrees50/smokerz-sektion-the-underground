@@ -297,6 +297,269 @@ billboard(-26, 4, Math.PI * 0.5, ['SMOKERZ', 'SEKTION', 'ENTER THE UNDERGROUND']
 billboard(26, -10, -Math.PI * 0.5, ['SELFMADE', 'WELCOME CODE', 'THE UNDERGROUND'], '#39ff9b');
 billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53c');
 
+/* ================= SMOKERZ SEKTION ENTRANCE / CITY GATEWAY =================
+   Grand spawn gateway across the main road (spawn 0,18 looking north to HQ):
+   Matrix-green + gold arch, twin crowned-goat towers, readable signs both
+   ways, hanging banners, string lights, braziers and a plaza carpet.
+   Performance: shared materials, instanced bulbs/bollards, 2 point lights. */
+{
+  const GATE_Z = 4;
+  const gate = new THREE.Group();
+  gate.name = 'smokerz-sektion-entrance-gateway';
+  scene.add(gate);
+
+  const stone = new THREE.MeshStandardMaterial({ color: '#10161a', roughness: 0.82, metalness: 0.18 });
+  const stoneTrim = new THREE.MeshStandardMaterial({ color: '#1c2a24', roughness: 0.7, metalness: 0.25 });
+  const neonGreen = new THREE.MeshStandardMaterial({ color: '#39ff9b', emissive: '#19e67c', emissiveIntensity: 1.9, roughness: 0.35 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: '#39ff9b', transparent: true, opacity: 0.82, toneMapped: false });
+  const add = (mesh, x, y, z, parent = gate) => { mesh.position.set(x, y, z); parent.add(mesh); return mesh; };
+  const boxAt = (w, h, d, mat, x, y, z) => {
+    const m = add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), x, y, z);
+    m.castShadow = true; m.receiveShadow = true; return m;
+  };
+  const canvasTex = (w, h, draw) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  };
+  const matrixRain = (g, w, h, alpha = 0.16) => {
+    g.save(); g.globalAlpha = alpha; g.fillStyle = '#39ff9b';
+    g.font = '700 26px ui-monospace,monospace'; g.textAlign = 'left';
+    const glyphs = 'アイウエオカキクケコサシスセソ0123456789$GOAT';
+    for (let x = 8; x < w; x += 34) {
+      const off = (x * 37) % 90;
+      for (let y = -off; y < h; y += 34) g.fillText(glyphs[(x + y + 900) % glyphs.length], x, y);
+    }
+    g.restore();
+  };
+  const drawGoat = (g, cx, cy, s) => {
+    g.save(); g.translate(cx, cy); g.scale(s, s); g.lineCap = 'round'; g.lineJoin = 'round';
+    // curled horns
+    g.strokeStyle = '#e8b53c'; g.lineWidth = 13;
+    for (const sx of [-1, 1]) {
+      g.beginPath(); g.arc(sx * 58, -42, 38, sx > 0 ? Math.PI * 0.95 : Math.PI * 1.55, sx > 0 ? Math.PI * 2.25 : Math.PI * 0.75, sx < 0); g.stroke();
+      g.beginPath(); g.moveTo(sx * 34, -58); g.quadraticCurveTo(sx * 88, -92, sx * 96, -28); g.stroke();
+    }
+    // crown
+    g.fillStyle = '#e8b53c'; g.strokeStyle = '#8a6413'; g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(-42, -72); g.lineTo(-46, -118); g.lineTo(-18, -88); g.lineTo(0, -128);
+    g.lineTo(18, -88); g.lineTo(46, -118); g.lineTo(42, -72); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#39ff9b'; g.beginPath(); g.moveTo(0, -104); g.lineTo(11, -86); g.lineTo(0, -68); g.lineTo(-11, -86); g.closePath(); g.fill();
+    // face + beard
+    const face = g.createLinearGradient(0, -70, 0, 110);
+    face.addColorStop(0, '#d7dde2'); face.addColorStop(0.55, '#8d979e'); face.addColorStop(1, '#4c565e');
+    g.fillStyle = face; g.strokeStyle = '#11161a'; g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(-40, -66); g.lineTo(40, -66); g.lineTo(30, 28); g.lineTo(13, 76); g.lineTo(0, 118);
+    g.lineTo(-13, 76); g.lineTo(-30, 28); g.closePath(); g.fill(); g.stroke();
+    // ears, shades, muzzle
+    g.fillStyle = '#6d777f';
+    for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(sx * 52, -38, 24, 10, sx * 0.55, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#05080a';
+    g.beginPath(); g.roundRect(-44, -42, 88, 30, 9); g.fill();
+    g.strokeStyle = '#39ff9b'; g.lineWidth = 4; g.stroke();
+    g.fillStyle = '#39ff9b';
+    for (const sx of [-1, 1]) { g.beginPath(); g.arc(sx * 21, -27, 5, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#20262b'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(0, 8); g.lineTo(0, 34); g.moveTo(-14, 46); g.quadraticCurveTo(0, 56, 14, 46); g.stroke();
+    g.restore();
+  };
+
+  const mainSignTex = canvasTex(2048, 420, (g, w, h) => {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#07130d'); bg.addColorStop(0.55, '#030806'); bg.addColorStop(1, '#0a1f13');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    matrixRain(g, w, h, 0.13);
+    g.strokeStyle = '#e8b53c'; g.lineWidth = 10; g.strokeRect(18, 18, w - 36, h - 36);
+    g.strokeStyle = '#39ff9b'; g.lineWidth = 3; g.strokeRect(42, 42, w - 84, h - 84);
+    drawGoat(g, 190, 218, 1.08);
+    drawGoat(g, w - 190, 218, 1.08);
+    g.textAlign = 'center';
+    g.shadowColor = '#39ff9b'; g.shadowBlur = 26;
+    const title = g.createLinearGradient(0, 70, 0, 230);
+    title.addColorStop(0, '#ffffff'); title.addColorStop(0.45, '#b9ffd9'); title.addColorStop(1, '#22e884');
+    g.fillStyle = title; g.font = '900 138px ui-sans-serif,system-ui,sans-serif';
+    g.fillText('SMOKERZ SEKTION', w / 2, 205);
+    g.shadowBlur = 14; g.shadowColor = '#e8b53c'; g.fillStyle = '#e8b53c';
+    g.font = '900 58px ui-sans-serif,system-ui,sans-serif';
+    g.fillText('TRAYSTREES50', w / 2, 292);
+    g.shadowBlur = 10; g.shadowColor = '#39ff9b'; g.fillStyle = '#39ff9b';
+    g.font = '800 46px ui-sans-serif,system-ui,sans-serif';
+    g.fillText('ENTER THE UNDERGROUND', w / 2, 362);
+  });
+  const bannerTex = (word) => canvasTex(384, 1024, (g, w, h) => {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0a2416'); bg.addColorStop(1, '#030806');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    matrixRain(g, w, h, 0.15);
+    g.strokeStyle = '#e8b53c'; g.lineWidth = 8; g.strokeRect(16, 16, w - 32, h - 32);
+    drawGoat(g, w / 2, 190, 0.82);
+    g.textAlign = 'center'; g.shadowColor = '#39ff9b'; g.shadowBlur = 16;
+    g.fillStyle = '#eafff3'; g.font = '900 82px ui-sans-serif,system-ui,sans-serif';
+    [...word].forEach((ch, i) => g.fillText(ch, w / 2, 430 + i * 82));
+    g.shadowBlur = 0; g.fillStyle = '#e8b53c'; g.font = '900 34px ui-sans-serif,sans-serif';
+    g.fillText('★ ★ ★', w / 2, h - 52);
+  });
+  const matrixTex = canvasTex(256, 1024, (g, w, h) => {
+    g.fillStyle = '#020604'; g.fillRect(0, 0, w, h);
+    matrixRain(g, w, h, 0.55);
+    g.strokeStyle = '#39ff9b'; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16);
+  });
+  const emblemTex = canvasTex(512, 512, (g, w, h) => {
+    g.save(); g.beginPath(); g.arc(256, 256, 248, 0, Math.PI * 2); g.clip();
+    g.fillStyle = '#04120a'; g.fillRect(0, 0, w, h);
+    matrixRain(g, w, h, 0.12); g.restore();
+    g.strokeStyle = '#e8b53c'; g.lineWidth = 14; g.beginPath(); g.arc(256, 256, 232, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#39ff9b'; g.lineWidth = 4; g.beginPath(); g.arc(256, 256, 208, 0, Math.PI * 2); g.stroke();
+    drawGoat(g, 256, 268, 1.35);
+  });
+
+  /* ---- plaza + entrance carpet (spawn stands on the goat emblem) ---- */
+  const plaza = add(new THREE.Mesh(
+    new THREE.CircleGeometry(17, 48),
+    new THREE.MeshStandardMaterial({ color: '#17211d', roughness: 0.92 })
+  ), 0, 0.045, 13);
+  plaza.rotation.x = -Math.PI / 2; plaza.scale.set(1, 0.78, 1); plaza.receiveShadow = true;
+  for (const [r, mat, y] of [[16.4, goldMat, 0.065], [13.8, neonGreen, 0.07], [10.6, goldDark, 0.065]]) {
+    const ring = add(new THREE.Mesh(new THREE.RingGeometry(r - 0.22, r, 56), mat), 0, y, 13);
+    ring.rotation.x = -Math.PI / 2; ring.scale.set(1, 0.78, 1);
+  }
+  const carpet = add(new THREE.Mesh(
+    new THREE.PlaneGeometry(7.4, 31),
+    new THREE.MeshStandardMaterial({ color: '#07351f', roughness: 0.96 })
+  ), 0, 0.075, 9);
+  carpet.rotation.x = -Math.PI / 2; carpet.receiveShadow = true;
+  for (const sx of [-1, 1]) {
+    const edge = add(new THREE.Mesh(new THREE.PlaneGeometry(0.32, 31), goldMat), sx * 3.85, 0.085, 9);
+    edge.rotation.x = -Math.PI / 2;
+  }
+  const emblem = add(new THREE.Mesh(
+    new THREE.CircleGeometry(3.1, 40),
+    new THREE.MeshBasicMaterial({ map: emblemTex, transparent: true, toneMapped: false })
+  ), 0, 0.095, 18);
+  emblem.rotation.x = -Math.PI / 2;
+
+  /* ---- twin towers ---- */
+  for (const sx of [-1, 1]) {
+    const x = sx * 13.6;
+    boxAt(3.6, 1, 3.6, stoneTrim, x, 0.5, GATE_Z);
+    boxAt(2.5, 11.6, 2.5, stone, x, 6.3, GATE_Z);
+    boxAt(3.1, 0.65, 3.1, goldMat, x, 12.25, GATE_Z);
+    boxAt(2.8, 0.4, 2.8, neonGreen, x, 1.25, GATE_Z);
+    // gold corner trim + Matrix panels facing spawn and city
+    for (const cx of [-1.18, 1.18]) boxAt(0.18, 10.6, 0.18, goldMat, x + cx, 6.4, GATE_Z + 1.18);
+    for (const fz of [1, -1]) {
+      const panel = add(new THREE.Mesh(
+        new THREE.PlaneGeometry(1.55, 8.6),
+        new THREE.MeshBasicMaterial({ map: matrixTex, toneMapped: false })
+      ), x, 6.5, GATE_Z + fz * 1.28);
+      if (fz < 0) panel.rotation.y = Math.PI;
+      const medallion = add(new THREE.Mesh(
+        new THREE.CircleGeometry(1.05, 32),
+        new THREE.MeshBasicMaterial({ map: emblemTex, transparent: true, toneMapped: false })
+      ), x, 10.9, GATE_Z + fz * 1.34);
+      if (fz < 0) medallion.rotation.y = Math.PI;
+    }
+    // crown spikes on each tower
+    for (let i = -1; i <= 1; i++) {
+      const spike = add(new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.5 - Math.abs(i) * 0.35, 6), goldMat), x + i * 0.85, 13.25, GATE_Z);
+      spike.castShadow = true;
+    }
+    addBox({ position: new THREE.Vector3(x, 0, GATE_Z) }, 3.4, 3.4, 12);
+
+    // green-flame braziers flanking the carpet
+    const bx = sx * 6.4, bz = GATE_Z + 3.4;
+    const bowl = add(new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.45, 0.65, 10), goldDark), bx, 1.15, bz);
+    bowl.castShadow = true;
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 0.95, 8), stone), bx, 0.48, bz);
+    const flame = add(new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.7, 8), flameMat), bx, 2.25, bz);
+    flame.name = 'gateway-green-flame';
+    addBox({ position: new THREE.Vector3(bx, 0, bz) }, 1.7, 1.7, 1.6);
+  }
+
+  /* ---- grand arch + main sign (readable from spawn and from the city) ---- */
+  const arch = add(new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.42, 10, 48, Math.PI), goldMat), 0, 11.4, GATE_Z);
+  arch.scale.set(1, 0.42, 1); arch.castShadow = true;
+  const archGlow = add(new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.14, 8, 48, Math.PI), neonGreen), 0, 11.4, GATE_Z + 0.48);
+  archGlow.scale.set(1, 0.42, 1);
+  boxAt(30.2, 5.1, 1.05, stone, 0, 14.15, GATE_Z);
+  boxAt(30.7, 0.38, 1.25, goldMat, 0, 16.85, GATE_Z);
+  boxAt(30.7, 0.3, 1.25, neonGreen, 0, 11.48, GATE_Z);
+  for (const fz of [1, -1]) {
+    const sign = add(new THREE.Mesh(
+      new THREE.PlaneGeometry(29.4, 4.65),
+      new THREE.MeshBasicMaterial({ map: mainSignTex, toneMapped: false })
+    ), 0, 14.15, GATE_Z + fz * 0.56);
+    sign.name = fz > 0 ? 'smokerz-sektion-main-sign-spawn' : 'smokerz-sektion-main-sign-city';
+    if (fz < 0) sign.rotation.y = Math.PI;
+  }
+  // crown crest above the sign
+  for (let i = -2; i <= 2; i++) {
+    const spike = add(new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.1 - Math.abs(i) * 0.32, 6), goldMat), i * 1.55, 17.9, GATE_Z);
+    spike.castShadow = true;
+  }
+  const crest = add(new THREE.Mesh(
+    new THREE.CircleGeometry(1.35, 36),
+    new THREE.MeshBasicMaterial({ map: emblemTex, transparent: true, toneMapped: false })
+  ), 0, 17.55, GATE_Z + 0.72);
+
+  /* ---- hanging banners ---- */
+  [['SMOKERZ', -9.6], ['SEKTION', 9.6]].forEach(([word, x]) => {
+    const banner = add(new THREE.Mesh(
+      new THREE.PlaneGeometry(2.35, 6.4),
+      new THREE.MeshBasicMaterial({ map: bannerTex(word), side: THREE.DoubleSide, toneMapped: false })
+    ), x, 8.05, GATE_Z + 0.72);
+    banner.name = `gateway-banner-${word.toLowerCase()}`;
+    boxAt(2.7, 0.16, 0.16, goldMat, x, 11.32, GATE_Z + 0.72);
+    for (let i = -2; i <= 2; i++) {
+      const fringe = add(new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 5), goldMat), x + i * 0.48, 4.62, GATE_Z + 0.72);
+      fringe.rotation.x = Math.PI;
+    }
+  });
+
+  /* ---- string lights + gold bollards (instanced) ---- */
+  {
+    const bulbGeo = new THREE.SphereGeometry(0.14, 8, 6);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe9a8', toneMapped: false });
+    const spots = [];
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i <= 28; i++) {
+        const t = i / 28, x = -13.2 + t * 26.4;
+        const sag = Math.sin(t * Math.PI) * (1.15 + row * 0.55);
+        spots.push([x, 11.15 - sag - row * 0.75, GATE_Z + 1.05 + row * 0.35]);
+      }
+    }
+    const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, spots.length);
+    const m = new THREE.Matrix4();
+    spots.forEach(([x, y, z], i) => { m.makeTranslation(x, y, z); bulbs.setMatrixAt(i, m); });
+    bulbs.instanceMatrix.needsUpdate = true;
+    bulbs.name = 'gateway-string-lights';
+    gate.add(bulbs);
+
+    const bollardGeo = new THREE.CylinderGeometry(0.17, 0.22, 0.95, 8);
+    const bollards = new THREE.InstancedMesh(bollardGeo, goldMat, 16);
+    let bi = 0;
+    for (let i = 0; i < 8; i++) for (const sx of [-1, 1]) {
+      m.makeTranslation(sx * 4.75, 0.48, 22 - i * 4.1);
+      bollards.setMatrixAt(bi++, m);
+    }
+    bollards.instanceMatrix.needsUpdate = true;
+    bollards.castShadow = true;
+    gate.add(bollards);
+  }
+
+  const gateGlow = new THREE.PointLight('#39ff9b', 2.4, 38);
+  gateGlow.position.set(0, 9, GATE_Z + 5);
+  scene.add(gateGlow);
+  const gateGold = new THREE.PointLight('#e8b53c', 1.5, 30);
+  gateGold.position.set(0, 15, GATE_Z - 4);
+  scene.add(gateGold);
+  world.landmarks.push({ x: 0, z: GATE_Z, name: 'Smokerz Sektion Entrance' });
+}
+
 // GOAT mascot statue at the HQ
 {
   const g = new THREE.Group();
@@ -825,45 +1088,6 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 const faceMat = new THREE.MeshStandardMaterial({ color: '#12161a', roughness: 0.55 });
-
-// juggalo face paint: flat white-out with black mask geometry, drawn to canvas
-const paintCache = new Map();
-function paintTexture(style) {
-  if (paintCache.has(style)) return paintCache.get(style);
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const x = c.getContext('2d');
-  x.fillStyle = '#f7f1e4';
-  x.fillRect(0, 0, 128, 128);
-  x.fillStyle = '#12161a';
-  if (style === 'mask') {
-    x.beginPath(); x.moveTo(34, 34); x.lineTo(58, 46); x.lineTo(34, 58); x.closePath(); x.fill();
-    x.beginPath(); x.moveTo(94, 34); x.lineTo(70, 46); x.lineTo(94, 58); x.closePath(); x.fill();
-    x.fillRect(30, 66, 68, 4);
-    x.beginPath(); x.ellipse(64, 102, 26, 14, 0, 0, Math.PI); x.fill();
-    x.fillStyle = '#f7f1e4'; x.fillRect(48, 104, 32, 6);
-  } else if (style === 'cross') {
-    x.fillRect(56, 16, 16, 96); x.fillRect(16, 44, 96, 14);
-  } else if (style === 'teeth') {
-    x.fillRect(24, 74, 80, 30);
-    x.fillStyle = '#f7f1e4';
-    for (let i = 0; i < 6; i++) x.fillRect(28 + i * 13, 74, 5, 30);
-  } else if (style === 'dots') {
-    for (let i = 0; i < 16; i++) {
-      x.beginPath(); x.arc(20 + (i % 4) * 30, 24 + Math.floor(i / 4) * 26, 5, 0, Math.PI * 2); x.fill();
-    }
-  } else if (style === 'blaze') {
-    x.beginPath(); x.moveTo(20, 118); x.lineTo(44, 30); x.lineTo(64, 62); x.lineTo(84, 30); x.lineTo(108, 118); x.closePath(); x.fill();
-    x.fillStyle = '#f7f1e4';
-    x.beginPath(); x.moveTo(38, 118); x.lineTo(52, 62); x.lineTo(64, 84); x.lineTo(76, 62); x.lineTo(90, 118); x.closePath(); x.fill();
-  }
-  x.fillStyle = '#c42a2c';
-  x.beginPath(); x.ellipse(64, 96, 20, 6, 0, 0, Math.PI * 2); x.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  paintCache.set(style, t);
-  return t;
-}
 const soleMat = new THREE.MeshStandardMaterial({ color: '#c9cec7', roughness: 0.95 });
 const armMat = new THREE.MeshStandardMaterial({ color: '#0f7a4a', roughness: 0.85 });
 const metalSmall = new THREE.MeshStandardMaterial({ color: '#cfd6d0', metalness: 0.7, roughness: 0.35 });
@@ -885,12 +1109,6 @@ const head = box(0.46, 0.44, 0.42, skinMat, 0, 1.83, 0);
 rig.add(head);
 rig.add(box(0.4, 0.1, 0.38, skinMat, 0, 1.63, 0));            // jaw
 for (const sx of [-0.25, 0.25]) rig.add(box(0.05, 0.12, 0.1, skinMat, sx, 1.8, 0)); // ears
-const facePaint = new THREE.Mesh(
-  new THREE.PlaneGeometry(0.45, 0.43),
-  new THREE.MeshBasicMaterial({ map: paintTexture('mask'), transparent: true, toneMapped: false })
-);
-facePaint.position.set(0, 1.845, 0.213);
-rig.add(facePaint);
 for (const sx of [-0.1, 0.1]) {
   rig.add(box(0.09, 0.07, 0.03, faceMat, sx, 1.87, 0.215));   // eyes
   rig.add(box(0.11, 0.03, 0.02, pantsMat, sx, 1.94, 0.215));  // brows
@@ -931,20 +1149,13 @@ const hatGroup = new THREE.Group();
 hatGroup.position.y = 2.12;
 const capMesh = box(0.52, 0.17, 0.5, bodyMat, 0, 0.02, 0);
 capMesh.add(box(0.5, 0.06, 0.26, bodyMat, 0, -0.02, 0.32));
-const bandanaMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.52), new THREE.MeshStandardMaterial({ color: '#c42a2c', roughness: 0.9 }));
-bandanaMesh.position.y = -0.02;
-bandanaMesh.add(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.06), new THREE.MeshStandardMaterial({ color: '#c42a2c', roughness: 0.9 })).translateZ(-0.28));
-const dcapMesh = capMesh.clone();
-dcapMesh.material = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.85 });
-const dLetter = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.14), new THREE.MeshBasicMaterial({ map: paintTexture('dots'), transparent: true }));
-dLetter.position.set(0, 0.01, 0.253); dcapMesh.add(dLetter);
 const beanieMesh = new THREE.Mesh(new THREE.SphereGeometry(0.31, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), pantsMat);
 beanieMesh.position.y = -0.04; beanieMesh.castShadow = true;
 const crownMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.16, 6), goldMatC);
 const hornL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12, Math.PI), goldMatC);
 hornL.position.set(-0.2, 0.06, 0); hornL.rotation.set(Math.PI / 2, 0, 0.5);
 const hornR = hornL.clone(); hornR.position.x = 0.2; hornR.rotation.z = -0.5;
-hatGroup.add(capMesh, beanieMesh, crownMesh, bandanaMesh, dcapMesh, hornL, hornR);
+hatGroup.add(capMesh, beanieMesh, crownMesh, hornL, hornR);
 rig.add(hatGroup);
 
 const chain = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.035, 6, 14), goldMatC);
@@ -980,11 +1191,6 @@ function applyCosmetics() {
   glasses.visible = Boolean(c.glasses);
   backpack.visible = c.pack !== false;
   capMesh.visible = c.hat === 'cap';
-  bandanaMesh.visible = c.hat === 'bandana';
-  dcapMesh.visible = c.hat === 'dcap';
-  const paint = c.paint || '';
-  facePaint.visible = Boolean(paint);
-  if (paint) facePaint.material.map = paintTexture(paint);
   beanieMesh.visible = c.hat === 'beanie';
   crownMesh.visible = c.hat === 'crown' || Boolean(c.goat);
   hornL.visible = hornR.visible = Boolean(c.goat);
@@ -2111,11 +2317,10 @@ const SLOTS = [
   { key: 'hoodie', label: 'hoodie', opts: [['#39ff9b', 0], ['#a06bff', 0], ['#e8b53c', 0], ['#f2f4f0', 0], ['#ff5e5b', 60], ['#7fd7ff', 60]] },
   { key: 'pants', label: 'pants', opts: [['#2a3138', 0], ['#1a1a20', 0], ['#4a5560', 40], ['#5a3f2c', 40]] },
   { key: 'sneakers', label: 'sneakers', opts: [['#f2f4f0', 0], ['#39ff9b', 40], ['#e8b53c', 40], ['#ff5e5b', 40]] },
-  { key: 'hat', label: 'hat', opts: [['cap', 0], ['beanie', 30], ['crown', 90], ['bandana', 45], ['dcap', 55], ['none', 0]] },
+  { key: 'hat', label: 'hat', opts: [['cap', 0], ['beanie', 30], ['crown', 90], ['none', 0]] },
   { key: 'chain', label: 'chain', opts: [['off', 0], ['gold', 80]] },
   { key: 'glasses', label: 'shades', opts: [['off', 0], ['on', 55]] },
   { key: 'goat', label: 'GOAT outfit', opts: [['off', 0], ['on', 250]] },
-  { key: 'paint', label: 'face paint', opts: [['off', 0], ['mask', 60], ['cross', 60], ['teeth', 60], ['blaze', 90]] },
 ];
 function openWardrobe() {
   document.getElementById('pause').classList.add('hidden');
@@ -2175,7 +2380,7 @@ function applySlot(key, val) {
   if (key === 'chain') c.chain = val === 'gold';
   else if (key === 'glasses') c.glasses = val === 'on';
   else if (key === 'goat') c.goat = val === 'on';
-  else if (key === 'hat' || key === 'paint') c[key] = val === 'off' ? '' : val;
+  else if (key === 'hat') c.hat = val === 'none' ? '' : val;
   else c[key] = val;
   applyCosmetics();
 }

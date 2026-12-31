@@ -3,6 +3,10 @@ export const MAX_LEVEL = 40;
 export const xpFor = (lvl) => Math.round(90 * Math.pow(lvl, 1.45));
 
 export const MISSIONS = [
+  { id: 'survey1', cat: 'FIELD', title: 'First field report', desc: 'Complete a daily district survey', type: 'survey', need: 1, xp: 70, buds: 45 },
+  { id: 'survey4', cat: 'FIELD', title: 'District specialist', desc: 'Complete 4 daily district surveys', type: 'survey', need: 4, xp: 240, buds: 180 },
+  { id: 'warehouse3', cat: 'EXPLORE', title: 'Dockside salvage', desc: 'Clear 3 Docks warehouses', type: 'warehouse', need: 3, xp: 150, buds: 110 },
+  { id: 'supplyrun', cat: 'STORY', title: 'Supply run complete', desc: 'Finish all 6 beats of the Supply Run', type: 'story', need: 6, xp: 200, buds: 160 },
   { id: 'bongs3', cat: 'HUNT', title: 'Glass hunting', desc: 'Collect 3 bongs of any grade', type: 'type', types: ['bong_mini', 'bong_gold', 'bong_legend'], need: 3, xp: 60, buds: 40 },
   { id: 'seeds5', cat: 'HUNT', title: 'Seed run', desc: 'Collect 5 seed packets', type: 'type', types: ['seeds', 'seeds_gold'], need: 5, xp: 60, buds: 40 },
   { id: 'goat4', cat: 'HUNT', title: 'Goat whisperer', desc: 'Find 4 GOAT statues', type: 'type', types: ['goat'], need: 4, xp: 140, buds: 120, unlock: 'hat:crown' },

@@ -560,9 +560,22 @@ button.primary:active{transform:translateY(1px) scale(.99)}
   #hud .stat b{font-size:12px}
   #hud .stat i{white-space:nowrap;font-size:8px}
   #hud .spacer{display:none}
-  #hud button{flex:1 1 0;min-width:0;min-height:38px;padding:0 6px;font-size:9px;letter-spacing:.08em;text-align:center}
-  #btnBuild,#btnCraft,#btnWeather{display:none}
+  #hud button{flex:0 0 auto;min-width:58px;min-height:38px;padding:0 7px;font-size:9px;letter-spacing:.06em;text-align:center;white-space:nowrap}
+  /* Non-essential HUD items yield in portrait so BOOK / MISSIONS / MENU
+     always fit fully on screen instead of clipping at the right edge. */
+  #btnBuild,#btnCraft,#btnWeather,#btnMini,#openStreams{display:none}
+  #hud .stat:nth-child(4),#comboWrap,#missionWrap,#hud .stat:has(#clock){display:none}
+  #hud .stat i{overflow:hidden;text-overflow:ellipsis}
   #mini{width:104px;height:104px;top:auto;right:auto;left:12px;bottom:calc(228px + env(safe-area-inset-bottom));border-radius:50%}
   #questLine{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));left:12px;font-size:9px}
-  #emotes{top:64px !important}
+  #plot{top:auto;bottom:calc(296px + env(safe-area-inset-bottom))}
+  #emotes{top:118px !important}
+}
+@media (orientation:portrait) and (max-width:480px){
+  #hud{gap:4px;padding-left:6px;padding-right:6px}
+  #hud .brand img{width:20px;height:20px}
+  #hud .stat{padding:2px 2px}
+  #hud .stat b{font-size:11px}
+  #hud .stat i{font-size:7px;letter-spacing:.02em}
+  #hud button{min-width:50px;padding:0 4px;font-size:8px;letter-spacing:.03em}
 }

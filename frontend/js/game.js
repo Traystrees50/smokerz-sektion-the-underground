@@ -3487,11 +3487,23 @@ document.getElementById('play').onclick = async () => {
   if (isTouch || matchMedia('(pointer: coarse)').matches || innerWidth < 820) document.getElementById('mobile').classList.remove('hidden');
   state.playing = true;
   applyCosmetics();
-  camYaw = player.yaw + Math.PI;
-  if (Math.abs(player.pos.x) < 20 && player.pos.z > -14 && player.pos.z < 38) {
-    // Fresh spawn (0,24) and returning saves near the old spawn (0,18) both
-    // open facing the SMOKERZ SEKTION gateway, framed for portrait.
-    player.yaw = Math.PI; camYaw = 0; camPitch = 0.10;
+  // Every PLAY start opens at the SMOKERZ SEKTION entrance plaza, no matter
+  // where a returning save left the player. Only position/facing/camera are
+  // reset here: buds, finds, inventory, missions, cosmetics, blocks and all
+  // other progress loaded above are preserved untouched. The next autosave
+  // simply records the entrance as the player's current position.
+  inside = null;
+  player.pos.set(0, heightAt(0, 24), 24);
+  player.vel.set(0, 0, 0);
+  player.yaw = Math.PI; // facing north, straight at the gateway sign (z=0)
+  player.onGround = true;
+  player.camMode = 1;
+  player.camDist = isPortrait() || innerWidth < 820 ? 0.82 : 1;
+  rig.position.copy(player.pos);
+  rig.rotation.y = player.yaw;
+  footBlob.position.set(player.pos.x, heightAt(player.pos.x, player.pos.z) + 0.03, player.pos.z);
+  camYaw = 0; camPitch = 0.10;
+  {
     const dist = 6.4 * (isPortrait() || innerWidth < 820 ? 1.55 * 0.82 : 1);
     camera.position.set(player.pos.x, player.pos.y + 1.6 + Math.sin(camPitch) * dist, player.pos.z + Math.cos(camPitch) * dist);
     camera.lookAt(player.pos.x, player.pos.y + 1.3, player.pos.z);

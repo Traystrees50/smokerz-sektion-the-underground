@@ -3145,7 +3145,8 @@ async function pollPlayers() {
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const frameDt = clock.getDelta();
+  const dt = Math.min(frameDt, 0.05);
 
   if (state.playing) {
     updatePlayer(dt);
@@ -3205,7 +3206,7 @@ function animate() {
   }
 
   story.tick(performance.now());
-  watchFps(dt);
+  watchFps(frameDt);
   updateDust(dt);
   for (let i = bursts.length - 1; i >= 0; i--) {
     const b = bursts[i];
@@ -3550,8 +3551,9 @@ function applyQuality() {
   const ratio = settings.quality === 'high' ? Math.min(devicePixelRatio, 2) : settings.quality === 'low' ? 1 : Math.min(devicePixelRatio, 1.5);
   renderer.setPixelRatio(innerWidth < 820 ? Math.min(ratio, 1.2) : ratio);
   renderer.shadowMap.enabled = settings.quality !== 'low';
-  sun.castShadow = settings.quality !== 'low';
-  scene.traverse((o) => { if (o.isMesh) o.castShadow = settings.quality !== 'low' && o.castShadow; });
+  // The renderer controls shadows globally. Keep each object's shadow settings
+  // so switching back from low quality restores its original appearance.
+  renderer.shadowMap.needsUpdate = true;
 }
 {
   const sens = document.getElementById('setSens');
@@ -3561,26 +3563,12 @@ function applyQuality() {
   q.value = settings.quality;
   snd.checked = settings.sound;
   sens.oninput = () => { settings.sens = Number(sens.value); localStorage.setItem('sz-sens', settings.sens); };
-  q.onchange = () => { settings.quality = q.value; localStorage.setItem('sz-q', settings.quality); applyQuality();
-
-// auto-degrade once if the machine is struggling, never auto-upgrade
-var fpsSamples = 0, fpsTime = 0, qualityLocked = false;
-function watchFps(dt) {
-  if (qualityLocked || settings.quality === 'low') return;
-  fpsSamples++;
-  fpsTime += dt;
-  if (fpsTime < 4) return;
-  const fps = fpsSamples / fpsTime;
-  fpsSamples = 0; fpsTime = 0;
-  if (fps < 32) {
-    settings.quality = 'low';
-    localStorage.setItem('sz-q', 'low');
-    document.getElementById('setQuality').value = 'low';
+  q.onchange = () => {
+    settings.quality = q.value;
+    localStorage.setItem('sz-q', settings.quality);
+    fpsSamples = 0; fpsTime = 0; qualityLocked = false;
     applyQuality();
-    qualityLocked = true;
-    toast('quality lowered for smooth play');
-  }
-} };
+  };
   snd.onchange = () => { settings.sound = snd.checked; localStorage.setItem('sz-snd', settings.sound ? '1' : '0'); ambient(settings.sound); };
 }
 applyQuality();
@@ -3588,6 +3576,7 @@ applyQuality();
 // auto-degrade once if the machine is struggling, never auto-upgrade
 var fpsSamples = 0, fpsTime = 0, qualityLocked = false;
 function watchFps(dt) {
+  if (document.hidden || !state.playing || dt > 0.5) { fpsSamples = 0; fpsTime = 0; return; }
   if (qualityLocked || settings.quality === 'low') return;
   fpsSamples++;
   fpsTime += dt;

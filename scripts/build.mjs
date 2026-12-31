@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Build: copy the client into public/ (the served root). No bundler, no transforms.
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-const out = new URL('../public/', import.meta.url).pathname;
+const out = fileURLToPath(new URL('../public/', import.meta.url));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-const root = new URL('../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../', import.meta.url));
 cpSync(root + 'frontend/index.html', out + 'index.html');
 cpSync(root + 'frontend/admin.html', out + 'admin.html');
 cpSync(root + 'frontend/js', out + 'js', { recursive: true });

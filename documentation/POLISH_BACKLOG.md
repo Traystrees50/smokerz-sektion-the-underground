@@ -10,6 +10,9 @@ issues here so the next session can pick up where it left off.
 - Measure actual frame time for automatic quality adjustment and ignore
   paused or hidden tabs.
 - Fix the build script's file paths on Windows.
+- Keep keyboard shortcuts out of text fields, clear held keys on focus loss,
+  and fix chat submission and cancellation.
+- Render chat messages as text and restore the crouch animation scale.
 
 ## Next priorities
 

@@ -2975,8 +2975,15 @@ const TUT = [
 ];
 let tutStep = 0;
 function showTut() {
-  document.getElementById('tutStep').textContent = `${tutStep + 1} / ${TUT.length}`;
+  const progress = document.querySelector('#tut [role="progressbar"]');
+  const next = document.getElementById('tutNext');
+  document.getElementById('tutStep').textContent = `FIELD GUIDE · ${tutStep + 1} / ${TUT.length}`;
   document.getElementById('tutText').textContent = TUT[tutStep];
+  document.getElementById('tutBack').disabled = tutStep === 0;
+  next.textContent = tutStep === TUT.length - 1 ? 'ENTER THE SEKTION' : 'NEXT';
+  progress.setAttribute('aria-valuemax', String(TUT.length));
+  progress.setAttribute('aria-valuenow', String(tutStep + 1));
+  document.getElementById('tutProgressFill').style.width = `${((tutStep + 1) / TUT.length) * 100}%`;
   document.getElementById('tut').classList.remove('hidden');
   state.playing = false;
 }
@@ -2988,6 +2995,9 @@ function endTut() {
 document.getElementById('tutNext').onclick = () => {
   tutStep++;
   if (tutStep >= TUT.length) endTut(); else showTut();
+};
+document.getElementById('tutBack').onclick = () => {
+  if (tutStep > 0) { tutStep--; showTut(); }
 };
 document.getElementById('tutSkip').onclick = () => { tutStep = 0; endTut(); };
 

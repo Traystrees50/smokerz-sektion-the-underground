@@ -3632,7 +3632,9 @@ if (innerWidth < 700) {
 }
 window.__move = move;
 window.__story = story;
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/smokerz-sektion-the-underground/sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker.register(new URL('./sw.js', document.baseURI)).catch(() => {});
+}
 window.__look = (yaw, dist) => { camYaw = yaw; if (dist) player.camDist = dist; };
 window.__collect = (m) => collect(m);
 window.__prog = prog;

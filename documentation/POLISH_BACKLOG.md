@@ -13,6 +13,8 @@ issues here so the next session can pick up where it left off.
 - Keep keyboard shortcuts out of text fields, clear held keys on focus loss,
   and fix chat submission and cancellation.
 - Render chat messages as text and restore the crouch animation scale.
+- Refresh game assets from the network when available, with a scoped offline
+  cache and service worker registration that works under different base paths.
 
 ## Next priorities
 

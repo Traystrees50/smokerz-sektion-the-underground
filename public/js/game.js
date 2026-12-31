@@ -44,7 +44,8 @@ const sky = new THREE.Mesh(
 scene.add(sky);
 scene.fog = new THREE.Fog('#9fc0c6', 120, 280);
 
-const camera = new THREE.PerspectiveCamera(innerWidth < 820 ? 76 : 62, innerWidth / innerHeight, 0.1, 500);
+const isPortrait = () => innerHeight > innerWidth;
+const camera = new THREE.PerspectiveCamera(isPortrait() || innerWidth < 820 ? 76 : 62, innerWidth / innerHeight, 0.1, 500);
 
 const hemi = new THREE.HemisphereLight('#d6f0ff', '#556b4a', 2.1);
 scene.add(hemi);
@@ -64,7 +65,7 @@ const neonA = new THREE.PointLight('#39ff9b', 1.5, 40); neonA.position.set(-18, 
 const neonB = new THREE.PointLight('#a06bff', 1.4, 40); neonB.position.set(22, 8, -20); scene.add(neonB);
 
 addEventListener('resize', () => {
-  camera.fov = innerWidth < 820 ? 76 : 62;
+  camera.fov = isPortrait() || innerWidth < 820 ? 76 : 62;
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
@@ -298,12 +299,12 @@ billboard(26, -10, -Math.PI * 0.5, ['SELFMADE', 'WELCOME CODE', 'THE UNDERGROUND
 billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53c');
 
 /* ================= SMOKERZ SEKTION ENTRANCE / CITY GATEWAY =================
-   Grand spawn gateway across the main road (spawn 0,18 looking north to HQ):
+   Grand spawn gateway across the main road (spawn 0,24 looking north to HQ):
    Matrix-green + gold arch, twin crowned-goat towers, readable signs both
    ways, hanging banners, string lights, braziers and a plaza carpet.
    Performance: shared materials, instanced bulbs/bollards, 2 point lights. */
 {
-  const GATE_Z = 4;
+  const GATE_Z = 0;
   const gate = new THREE.Group();
   gate.name = 'smokerz-sektion-entrance-gateway';
   scene.add(gate);
@@ -421,25 +422,25 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   const plaza = add(new THREE.Mesh(
     new THREE.CircleGeometry(17, 48),
     new THREE.MeshStandardMaterial({ color: '#17211d', roughness: 0.92 })
-  ), 0, 0.045, 13);
+  ), 0, 0.045, 16);
   plaza.rotation.x = -Math.PI / 2; plaza.scale.set(1, 0.78, 1); plaza.receiveShadow = true;
   for (const [r, mat, y] of [[16.4, goldMat, 0.065], [13.8, neonGreen, 0.07], [10.6, goldDark, 0.065]]) {
-    const ring = add(new THREE.Mesh(new THREE.RingGeometry(r - 0.22, r, 56), mat), 0, y, 13);
+    const ring = add(new THREE.Mesh(new THREE.RingGeometry(r - 0.22, r, 56), mat), 0, y, 16);
     ring.rotation.x = -Math.PI / 2; ring.scale.set(1, 0.78, 1);
   }
   const carpet = add(new THREE.Mesh(
-    new THREE.PlaneGeometry(7.4, 31),
+    new THREE.PlaneGeometry(7.4, 38),
     new THREE.MeshStandardMaterial({ color: '#07351f', roughness: 0.96 })
-  ), 0, 0.075, 9);
+  ), 0, 0.075, 12);
   carpet.rotation.x = -Math.PI / 2; carpet.receiveShadow = true;
   for (const sx of [-1, 1]) {
-    const edge = add(new THREE.Mesh(new THREE.PlaneGeometry(0.32, 31), goldMat), sx * 3.85, 0.085, 9);
+    const edge = add(new THREE.Mesh(new THREE.PlaneGeometry(0.32, 38), goldMat), sx * 3.85, 0.085, 12);
     edge.rotation.x = -Math.PI / 2;
   }
   const emblem = add(new THREE.Mesh(
     new THREE.CircleGeometry(3.1, 40),
     new THREE.MeshBasicMaterial({ map: emblemTex, transparent: true, toneMapped: false })
-  ), 0, 0.095, 18);
+  ), 0, 0.095, 24);
   emblem.rotation.x = -Math.PI / 2;
 
   /* ---- twin towers ---- */
@@ -481,41 +482,41 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   }
 
   /* ---- grand arch + main sign (readable from spawn and from the city) ---- */
-  const arch = add(new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.42, 10, 48, Math.PI), goldMat), 0, 11.4, GATE_Z);
+  const arch = add(new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.42, 10, 48, Math.PI), goldMat), 0, 10.45, GATE_Z);
   arch.scale.set(1, 0.42, 1); arch.castShadow = true;
-  const archGlow = add(new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.14, 8, 48, Math.PI), neonGreen), 0, 11.4, GATE_Z + 0.48);
+  const archGlow = add(new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.14, 8, 48, Math.PI), neonGreen), 0, 10.45, GATE_Z + 0.48);
   archGlow.scale.set(1, 0.42, 1);
-  boxAt(30.2, 5.1, 1.05, stone, 0, 14.15, GATE_Z);
-  boxAt(30.7, 0.38, 1.25, goldMat, 0, 16.85, GATE_Z);
-  boxAt(30.7, 0.3, 1.25, neonGreen, 0, 11.48, GATE_Z);
+  boxAt(30.2, 5.1, 1.05, stone, 0, 13.2, GATE_Z);
+  boxAt(30.7, 0.38, 1.25, goldMat, 0, 15.9, GATE_Z);
+  boxAt(30.7, 0.3, 1.25, neonGreen, 0, 10.53, GATE_Z);
   for (const fz of [1, -1]) {
     const sign = add(new THREE.Mesh(
       new THREE.PlaneGeometry(29.4, 4.65),
       new THREE.MeshBasicMaterial({ map: mainSignTex, toneMapped: false })
-    ), 0, 14.15, GATE_Z + fz * 0.56);
+    ), 0, 13.2, GATE_Z + fz * 0.56);
     sign.name = fz > 0 ? 'smokerz-sektion-main-sign-spawn' : 'smokerz-sektion-main-sign-city';
     if (fz < 0) sign.rotation.y = Math.PI;
   }
   // crown crest above the sign
   for (let i = -2; i <= 2; i++) {
-    const spike = add(new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.1 - Math.abs(i) * 0.32, 6), goldMat), i * 1.55, 17.9, GATE_Z);
+    const spike = add(new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.1 - Math.abs(i) * 0.32, 6), goldMat), i * 1.55, 16.95, GATE_Z);
     spike.castShadow = true;
   }
   const crest = add(new THREE.Mesh(
     new THREE.CircleGeometry(1.35, 36),
     new THREE.MeshBasicMaterial({ map: emblemTex, transparent: true, toneMapped: false })
-  ), 0, 17.55, GATE_Z + 0.72);
+  ), 0, 16.6, GATE_Z + 0.72);
 
   /* ---- hanging banners ---- */
   [['SMOKERZ', -9.6], ['SEKTION', 9.6]].forEach(([word, x]) => {
     const banner = add(new THREE.Mesh(
       new THREE.PlaneGeometry(2.35, 6.4),
       new THREE.MeshBasicMaterial({ map: bannerTex(word), side: THREE.DoubleSide, toneMapped: false })
-    ), x, 8.05, GATE_Z + 0.72);
+    ), x, 7.35, GATE_Z + 0.72);
     banner.name = `gateway-banner-${word.toLowerCase()}`;
-    boxAt(2.7, 0.16, 0.16, goldMat, x, 11.32, GATE_Z + 0.72);
+    boxAt(2.7, 0.16, 0.16, goldMat, x, 10.62, GATE_Z + 0.72);
     for (let i = -2; i <= 2; i++) {
-      const fringe = add(new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 5), goldMat), x + i * 0.48, 4.62, GATE_Z + 0.72);
+      const fringe = add(new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 5), goldMat), x + i * 0.48, 3.92, GATE_Z + 0.72);
       fringe.rotation.x = Math.PI;
     }
   });
@@ -529,7 +530,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
       for (let i = 0; i <= 28; i++) {
         const t = i / 28, x = -13.2 + t * 26.4;
         const sag = Math.sin(t * Math.PI) * (1.15 + row * 0.55);
-        spots.push([x, 11.15 - sag - row * 0.75, GATE_Z + 1.05 + row * 0.35]);
+        spots.push([x, 10.35 - sag - row * 0.75, GATE_Z + 1.05 + row * 0.35]);
       }
     }
     const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, spots.length);
@@ -543,7 +544,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
     const bollards = new THREE.InstancedMesh(bollardGeo, goldMat, 16);
     let bi = 0;
     for (let i = 0; i < 8; i++) for (const sx of [-1, 1]) {
-      m.makeTranslation(sx * 4.75, 0.48, 22 - i * 4.1);
+      m.makeTranslation(sx * 4.75, 0.48, 28 - i * 4.1);
       bollards.setMatrixAt(bi++, m);
     }
     bollards.instanceMatrix.needsUpdate = true;
@@ -555,7 +556,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   gateGlow.position.set(0, 9, GATE_Z + 5);
   scene.add(gateGlow);
   const gateGold = new THREE.PointLight('#e8b53c', 1.5, 30);
-  gateGold.position.set(0, 15, GATE_Z - 4);
+  gateGold.position.set(0, 14, GATE_Z - 4);
   scene.add(gateGold);
   world.landmarks.push({ x: 0, z: GATE_Z, name: 'Smokerz Sektion Entrance' });
 }
@@ -1202,7 +1203,7 @@ function applyCosmetics() {
   }
 }
 
-const player = { pos: new THREE.Vector3(0, 0, 18), vel: new THREE.Vector3(), yaw: Math.PI, onGround: true, speed: 7.2, crouch: false, sprint: false, coyote: 0, camMode: 1, squash: 0, stepT: 0, fovKick: 0, camDist: innerWidth < 820 ? 0.82 : 1 };
+const player = { pos: new THREE.Vector3(0, 0, 24), vel: new THREE.Vector3(), yaw: Math.PI, onGround: true, speed: 7.2, crouch: false, sprint: false, coyote: 0, camMode: 1, squash: 0, stepT: 0, fovKick: 0, camDist: isPortrait() || innerWidth < 820 ? 0.82 : 1 };
 const _camBox = new THREE.Box3();
 const _camRay = new THREE.Ray();
 const _camTarget = new THREE.Vector3();
@@ -1344,7 +1345,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 
-let camYaw = 0, camPitch = 0.34, dragging = false, lastX = 0, lastY = 0;
+let camYaw = 0, camPitch = 0.10, dragging = false, lastX = 0, lastY = 0;
 const settings = { sens: Number(localStorage.getItem('sz-sens') || 5), quality: localStorage.getItem('sz-q') || 'normal', sound: localStorage.getItem('sz-snd') !== '0' };
 const isTouch = matchMedia('(hover: none)').matches;
 canvas.addEventListener('mousedown', (e) => {
@@ -1550,7 +1551,7 @@ function updatePlayer(dt) {
     }
   }
 
-  const far = innerWidth < 820 ? 1.55 : 1;
+  const far = isPortrait() || innerWidth < 820 ? 1.55 : 1;
   let dist = player.camMode === 0 ? 0.001 : (player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4) * far * (player.camDist || 1);
   const lift = (player.crouch ? 1.0 : 1.6) + (player.camMode === 0 ? 0.1 : 0);
   if (player.camMode !== 0 && !inside) {
@@ -1566,7 +1567,7 @@ function updatePlayer(dt) {
 
   // sprint widens the lens a touch; falls away when you stop
   player.fovKick = lerp(player.fovKick, player.sprint && moving && !state.inCar ? 7 : 0, clamp(dt * 4, 0, 1));
-  camera.fov = (innerWidth < 820 ? 76 : 62) + player.fovKick;
+  camera.fov = (isPortrait() || innerWidth < 820 ? 76 : 62) + player.fovKick;
   camera.updateProjectionMatrix();
   rig.visible = player.camMode !== 0;
 }
@@ -3424,7 +3425,7 @@ boot();
 
 function applySave(data) {
   if (!data) return;
-  player.pos.set(data.x ?? 0, data.y ?? 0, data.z ?? 18);
+  player.pos.set(data.x ?? 0, data.y ?? 0, data.z ?? 24);
   rig.position.copy(player.pos);
   footBlob.position.set(player.pos.x, heightAt(player.pos.x, player.pos.z) + 0.03, player.pos.z);
   footBlob.scale.setScalar(player.onGround ? 1 : 0.7);
@@ -3487,6 +3488,14 @@ document.getElementById('play').onclick = async () => {
   state.playing = true;
   applyCosmetics();
   camYaw = player.yaw + Math.PI;
+  if (Math.abs(player.pos.x) < 20 && player.pos.z > -14 && player.pos.z < 38) {
+    // Fresh spawn (0,24) and returning saves near the old spawn (0,18) both
+    // open facing the SMOKERZ SEKTION gateway, framed for portrait.
+    player.yaw = Math.PI; camYaw = 0; camPitch = 0.10;
+    const dist = 6.4 * (isPortrait() || innerWidth < 820 ? 1.55 * 0.82 : 1);
+    camera.position.set(player.pos.x, player.pos.y + 1.6 + Math.sin(camPitch) * dist, player.pos.z + Math.cos(camPitch) * dist);
+    camera.lookAt(player.pos.x, player.pos.y + 1.3, player.pos.z);
+  }
   syncHud(); syncJournal(); connectWS(); storyBoot();
   pollPlayers();
   setInterval(pollPlayers, 8000);

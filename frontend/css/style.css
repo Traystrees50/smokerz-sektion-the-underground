@@ -549,27 +549,20 @@ button.primary:active{transform:translateY(1px) scale(.99)}
   .cover:before,.logo,#smokeOverlay i,.load-crest,.bar i{animation:none !important}
 }
 
-.cover-art img{object-position:46% 50%;filter:saturate(1.08) contrast(1.04)}
-
-.art-mark{display:none}
-
-.logo{width:min(360px,44vw)}
-.authTabs button{padding:7px 4px}
-.authRow button{padding:10px}
-#menu .panel{padding-bottom:10px}
-@media (min-width:900px){.cover-art img{object-position:52% 50%}}
-@media (max-height:900px){
-  .logo{width:min(290px,40vw)}
-  .tagline{display:none}
-  #menu .panel{margin-top:8px}
-  .authTabs{margin-bottom:7px}
-  #authFields{gap:7px}
-}
-#play{position:sticky;bottom:8px;z-index:4}
-@media (max-height:700px){
-  .logo{width:min(210px,38vw)}
-  #authBox{padding:9px}
-  .authTabs button,#authFields input,.authRow button{padding:7px;font-size:9px}
-  .handles,.swatches,.hats{margin-top:6px}
-  .landing-title{display:none}
+/* Portrait tablets/phones wider than 640px (e.g. 886x1920): keep the HUD
+   inside the viewport and off the entrance sign. */
+@media (orientation:portrait) and (max-width:1000px){
+  #hud{box-sizing:border-box;gap:6px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;flex-wrap:nowrap;overflow:hidden}
+  #hud .brand{flex:0 0 auto;margin-right:0}
+  #hud .brand img{width:24px;height:24px}
+  #hud .brand span{display:none}
+  #hud .stat{flex:0 1 auto;min-width:0;padding:2px 4px}
+  #hud .stat b{font-size:12px}
+  #hud .stat i{white-space:nowrap;font-size:8px}
+  #hud .spacer{display:none}
+  #hud button{flex:1 1 0;min-width:0;min-height:38px;padding:0 6px;font-size:9px;letter-spacing:.08em;text-align:center}
+  #btnBuild,#btnCraft,#btnWeather{display:none}
+  #mini{width:104px;height:104px;top:auto;right:auto;left:12px;bottom:calc(228px + env(safe-area-inset-bottom));border-radius:50%}
+  #questLine{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));left:12px;font-size:9px}
+  #emotes{top:64px !important}
 }

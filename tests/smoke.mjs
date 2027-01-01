@@ -16,6 +16,11 @@ try {
   check('index served', (await fetch(base + '/')).status === 200);
   check('client bundle', (await fetch(base + '/js/game.js')).status === 200);
   check('audio module', (await fetch(base + '/audio/sfx.js')).status === 200);
+  const discord = await fetch(base + '/api/auth/discord/status').then(r => r.json());
+  check('Discord configuration status', discord.ok && typeof discord.enabled === 'boolean');
+  const ticket = await fetch(base + '/api/auth/discord/exchange', { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ticket: 'invalid' }) });
+  check('invalid Discord ticket rejected', ticket.status === 401);
   check('logo asset', (await fetch(base + '/assets/logo.svg')).status === 200);
   check('world data', (await fetch(base + '/js/world.js')).status === 200);
   check('admin page', (await fetch(base + '/admin.html')).status === 200);

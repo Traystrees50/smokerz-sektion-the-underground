@@ -137,6 +137,15 @@ export async function restoreSession() {
   return { ok: false };
 }
 
+export async function acceptDiscordTicket(ticket) {
+  const { data } = await api('/api/auth/discord/exchange', {
+    method: 'POST', body: JSON.stringify({ ticket })
+  });
+  if (!data.ok) throw new Error(data.error || 'Discord sign-in failed');
+  remember(data.username, data.token, 'cloud');
+  return { ...data, mode: 'cloud' };
+}
+
 export async function signOut() {
   try { if (auth.token) await api('/api/auth/logout', { method: 'POST', body: '{}' }); } catch {}
   auth.token = '';

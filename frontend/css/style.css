@@ -56,6 +56,18 @@ button.ghost{background:#0a0d0fcc}
   clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}
 .panel.small{width:min(400px,100%)}
 #wardrobe .panel{max-height:86vh;overflow:auto}
+.wardrobePanel{width:min(760px,100%)}
+.wardrobeLayout{display:grid;grid-template-columns:minmax(170px,300px) 1fr;gap:16px;align-items:start}
+.wardrobeStage{background:#111a20;border:1px solid #ffffff25;border-radius:10px;overflow:hidden}
+.wardrobeStage canvas{display:block;width:100%;height:auto;aspect-ratio:300/340}
+.wardrobeStage label{display:grid;gap:5px;padding:10px;font-size:11px;color:var(--dim)}
+.wardrobeActions{display:flex;gap:10px;margin:14px 0}
+#wSlots .recipe{display:grid;gap:6px}
+#wSlots .slotOptions{display:flex;gap:5px;flex-wrap:wrap}
+#wSlots button.on{border-color:var(--gold);color:var(--gold)}
+#wSlots .colorOption{width:28px;height:28px;min-width:28px;border:2px solid #ffffff40;border-radius:50%;padding:0}
+#wSlots .colorOption.on{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-width:560px){.wardrobeLayout{grid-template-columns:1fr}.wardrobeStage{max-width:230px;margin:auto}}
 .panel h2{font-size:10px;letter-spacing:.34em;color:var(--gold);margin:14px 0 8px;font-weight:800}
 .panel h2:first-child{margin-top:0}
 
@@ -602,3 +614,12 @@ button.primary:active{transform:translateY(1px) scale(.99)}
 .radioLinks{display:grid;gap:6px}
 .radioLinks a{color:var(--ink);border:1px solid #ffffff25;border-radius:6px;padding:9px;text-decoration:none;font-size:12px}
 .radioLinks a:hover,.radioLinks a:focus-visible{border-color:var(--gold)}
+.musicControls{display:flex;flex-wrap:wrap;gap:5px}
+.musicControls button[aria-pressed="true"],.musicQueue button.on{border-color:var(--gold);color:var(--gold)}
+.musicQueue{display:grid;gap:4px;max-height:120px;overflow:auto}
+.musicQueue button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fieldIntro{position:fixed;inset:0;z-index:15;display:flex;align-items:flex-end;padding:8vh 7vw;pointer-events:none;background:linear-gradient(0deg,#080d15bb,transparent 55%)}
+.fieldIntro>div{max-width:460px;pointer-events:auto;color:#f4f7f2}
+.fieldIntro small{color:#7fd7ff;letter-spacing:.18em;font-weight:700}
+.fieldIntro h2{margin:8px 0;font-size:clamp(22px,4vw,40px)}
+.fieldIntro p{line-height:1.5}

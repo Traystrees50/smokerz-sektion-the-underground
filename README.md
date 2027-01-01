@@ -39,6 +39,9 @@ Node 22+ (uses the built-in `node:sqlite`). Copy `.env.example` → `.env` and s
 
 ## Player accounts
 
+Optional Discord sign-in and crew displays are described in
+[`documentation/DISCORD.md`](documentation/DISCORD.md).
+
 Players can create an account (username + password) or play as guest. Signed-in
 progress cloud-saves to the backend (`/api/auth/*`, `/api/account/save`), so the
 same session loads on any device. Passwords are scrypt-hashed; signup shows a

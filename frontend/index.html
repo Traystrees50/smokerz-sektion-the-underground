@@ -146,6 +146,7 @@
             </div>
           </div>
           <p class="save" id="authNote">sign in to keep your save on every device</p>
+          <button type="button" id="discordSignIn" class="ghost hidden">continue with Discord</button>
           <p class="save hidden" id="authWho"></p>
         </div>
         <label class="field">handle <input id="name" maxlength="16" placeholder="your name"></label>
@@ -211,7 +212,8 @@
       <button class="primary" id="resume">resume</button>
       <button class="ghost" id="openWardrobe">wardrobe</button>
       <button class="ghost" id="pauseStreams">watch streams</button>
-      <button class="ghost" id="pauseRadio">radio &amp; audio</button>
+      <button class="ghost" id="pauseRadio">music &amp; radio</button>
+      <button class="ghost" id="pauseCrewDisplay">crew displays</button>
       <button class="ghost" id="saveNow">save progress</button>
       <button class="ghost hidden" id="signOut">sign out</button>
       <div class="settings">
@@ -227,12 +229,20 @@
   <section id="radioPanel" class="screen hidden">
     <div class="panel small radioPanel">
       <h2>SEKTION RADIO</h2>
-      <p class="save">Play your own audio while exploring, or open a live station in a new tab.</p>
+      <p class="save">Play local music during gameplay, or open a streaming service in a new tab.</p>
       <label class="radioFileLabel">Choose a local audio file
-        <input id="radioFile" type="file" accept="audio/*">
+        <input id="radioFile" type="file" accept="audio/*" multiple>
       </label>
       <p id="radioStatus" class="save" aria-live="polite">No local track selected</p>
       <audio id="radioPlayer" controls preload="none"></audio>
+      <div class="musicControls">
+        <button class="ghost" id="radioPrev">previous</button>
+        <button class="ghost" id="radioPlay">play / pause</button>
+        <button class="ghost" id="radioNext">next</button>
+        <button class="ghost" id="radioShuffle" aria-pressed="false">shuffle</button>
+        <button class="ghost" id="radioRepeat" aria-pressed="false">repeat</button>
+      </div>
+      <div id="radioQueue" class="musicQueue" aria-label="Local music queue"></div>
       <label class="radioVolume">Radio volume <input id="radioVolume" type="range" min="0" max="1" step="0.01"></label>
       <button class="ghost" id="radioClear">stop and clear</button>
       <h2>FREE STATIONS</h2>
@@ -243,6 +253,18 @@
         <a href="https://www.pandora.com/" target="_blank" rel="noopener noreferrer">Pandora · open player</a>
       </div>
       <button class="primary" id="closeRadio">back to menu</button>
+    </div>
+  </section>
+
+  <section id="crewDisplayPanel" class="screen hidden">
+    <div class="panel small">
+      <h2>CREW DISPLAYS</h2>
+      <p class="save">Add up to six names to show as decorative avatars on Creator Row. Names are entered manually.</p>
+      <label class="field">display name <input id="crewDisplayName" maxlength="24" placeholder="friend's username"></label>
+      <button class="ghost" id="addCrewDisplay">add display</button>
+      <div id="crewDisplayList"></div>
+      <p class="save" id="crewDisplayNote" aria-live="polite"></p>
+      <button class="primary" id="closeCrewDisplay">back to menu</button>
     </div>
   </section>
 
@@ -269,6 +291,12 @@
     <div class="panel">
       <h2>MISSION JOURNAL</h2>
       <p class="save" id="jTrack"></p>
+      <div class="surveyCard">
+        <span class="surveyTag">FIELD MISSION</span>
+        <b>Infected field report</b>
+        <p>Locate and scan three wandering infected near the Lost Tunnels, then report to HQ. Reward · 180 buds + 200 XP.</p>
+        <div class="surveyFooter"><span id="outbreakProgress"></span><button id="outbreakStart" class="ghost">start mission</button></div>
+      </div>
       <div id="surveyCard" class="surveyCard">
         <span class="surveyTag">DAILY ACTIVITY</span>
         <b id="surveyTitle"></b>
@@ -281,6 +309,13 @@
       <button class="ghost" id="closeJournal">close</button>
     </div>
   </section>
+
+  <div id="fieldIntro" class="fieldIntro hidden" role="dialog" aria-modal="true" aria-label="Field mission briefing">
+    <div><small>SEKTION FIELD OPERATIONS</small><h2>INFECTED FIELD REPORT</h2>
+      <p>Three unusual signals near the Lost Tunnels. Follow the marker, approach each infected and scan with E. Return to HQ with the report.</p>
+      <button id="skipFieldIntro" class="ghost">skip briefing</button>
+    </div>
+  </div>
 
   <section id="bookPanel" class="screen hidden">
     <div class="panel">
@@ -295,13 +330,22 @@
   </section>
 
   <section id="wardrobe" class="screen hidden">
-    <div class="panel">
+    <div class="panel wardrobePanel">
       <h2>WARDROBE</h2>
-      <div id="wSlots"></div>
+      <div class="wardrobeLayout">
+        <div class="wardrobeStage">
+          <canvas id="wardrobePreview" width="300" height="340" aria-label="Character clothing preview"></canvas>
+          <label>Rotate character <input id="wardrobeTurn" type="range" min="-180" max="180" value="0"></label>
+        </div>
+        <div id="wSlots"></div>
+      </div>
+      <div class="wardrobeActions">
+        <button class="primary" id="saveWardrobe">save outfit</button>
+        <button class="ghost" id="closeWardrobe">cancel</button>
+      </div>
       <h2>VEHICLE GARAGE</h2>
       <div id="wGarage"></div>
       <p class="save" id="wNote"></p>
-      <button class="ghost" id="closeWardrobe">close</button>
     </div>
   </section>
 

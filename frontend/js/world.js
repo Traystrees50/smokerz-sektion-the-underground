@@ -129,7 +129,7 @@ export function createWorld(scene, rnd) {
     g.fillStyle = '#07090b'; g.fillRect(0, 0, 512, 128);
     g.strokeStyle = color; g.lineWidth = 6; g.strokeRect(8, 8, 496, 112);
     g.fillStyle = color; g.font = '900 54px ui-sans-serif,sans-serif'; g.textAlign = 'center';
-    g.fillText(text, 256, 84);
+    g.fillText(text, 256, 84, 470);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Mesh(new THREE.PlaneGeometry(8 * size, 2 * size), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));

@@ -7,9 +7,16 @@ const DIALOGUE = [
   ['LadyLotus', 'seeds in the greenlands, gold in the tunnels', '3 seed packets gets you my spare coil'],
   ['Perpertium', 'hop the tunnel mouth past the estates', 'bring me 3 goat statues and I will show you the vault'],
   ['Kiwi', 'races run the ring road at night', 'find me 3 golden bongs and the sport car is yours'],
+  ['Harbor Ellis', 'The docks have been quiet since the last shipment.', 'The bonded warehouse is east of the cranes.'],
+  ['Mika Vale', 'The Bazaar opens every day at the lantern gate.', 'I keep the good supplies at the south stalls.'],
+  ['Rook', 'The tunnels are giving off a strange signal.', 'Field teams are scanning the wandering infected.'],
+  ['Nova Reed', 'Creator Row has the best view at sunset.', 'The ring road will take you all the way around.'],
+  ['Ivy Moss', 'Watch the slopes around the Greenlands lake.', 'There are good finds just beyond the trees.'],
+  ['Coach Vex', 'The Arena is open for challengers.', 'Take the road east and look for the red gate.'],
 ];
 
-const GREETINGS = ['yo', 'sup', 'watch the lamps', 'stash got raided', 'need something?', 'keep it moving'];
+  const GREETINGS = ['yo', 'sup', 'watch the lamps', 'stash got raided', 'need something?', 'keep it moving',
+    'Roads are clear here', 'Check the mission journal', 'See you at the gate'];
 
 export function createNPCs({ scene, heightAt, addFollower }) {
   const npcs = [];
@@ -115,6 +122,12 @@ export function createNPCs({ scene, heightAt, addFollower }) {
   spawn(6, 34, 'LadyLotus', '#39ff9b', [[6, 34], [6, 12]]);
   spawn(-16, -22, 'Perpertium', '#ff7a59', [[-16, -22], [-11, -30]]);
   spawn(17, 40, 'Kiwi', '#7fd7ff', [[17, 40], [11, 30]]);
+  spawn(-310, 57, 'Harbor Ellis', '#ffb46b', [[-310, 57], [-307, 40]]);
+  spawn(39, 365, 'Mika Vale', '#ff9ecb', [[39, 365], [44, 353]]);
+  spawn(-168, -147, 'Rook', '#cfc3ff', [[-168, -147], [-159, -150]]);
+  spawn(196, -133, 'Nova Reed', '#7fd7ff', [[196, -133], [207, -137]]);
+  spawn(202, 148, 'Ivy Moss', '#7dff8f', [[202, 148], [212, 143]]);
+  spawn(309, -22, 'Coach Vex', '#ff6b6b', [[309, -22], [300, -27]]);
 
   addFollower?.(npcs);
 

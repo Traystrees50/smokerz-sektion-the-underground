@@ -16,7 +16,7 @@ const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0',
 let browserLog = '';
 browser.stderr.on('data', data => { browserLog = (browserLog + data).slice(-4000); });
 browser.on('error', error => { browserLog += String(error); });
-let socket;
+let socket, finished = false;
 async function retry(fn) {
   let error;
   for (let i = 0; i < 120; i++) {
@@ -57,7 +57,31 @@ try {
   await wait(1500);
   const result = await evaluate('({errors: window.__errs, playing: window.__sz?.playing, canvas: [document.querySelector("canvas#view").width, document.querySelector("canvas#view").height]})');
   console.log(JSON.stringify(result));
-  if (process.argv[2]) {
+  if (process.argv[2] === '--ui') {
+    const checks = await evaluate(`(() => {
+      const click = id => document.getElementById(id).click();
+      const before = JSON.stringify(window.__sz.cosmetics);
+      click('btnMenu'); click('openWardrobe');
+      const options = document.querySelectorAll('#wSlots .colorOption');
+      options[1].click();
+      const draftOnly = before === JSON.stringify(window.__sz.cosmetics);
+      click('closeWardrobe');
+      const cancelled = before === JSON.stringify(window.__sz.cosmetics);
+      click('btnMenu'); click('pauseCrewDisplay');
+      document.getElementById('crewDisplayName').value = 'Preview Friend';
+      click('addCrewDisplay');
+      const crew = document.getElementById('crewDisplayList').textContent.includes('Preview Friend');
+      click('closeCrewDisplay'); click('pauseRadio');
+      const music = !document.getElementById('radioPanel').classList.contains('hidden');
+      click('closeRadio'); click('resume');
+      click('btnJournal'); click('outbreakStart');
+      if (!document.getElementById('fieldIntro').classList.contains('hidden')) click('skipFieldIntro');
+      const mission = Boolean(window.__sz.missions.outbreak?.started);
+      return { draftOnly, cancelled, crew, music, mission, errors: window.__errs };
+    })()`);
+    console.log(JSON.stringify(checks));
+    if (!checks || Object.entries(checks).some(([k, v]) => k === 'errors' ? v.length : !v)) process.exitCode = 1;
+  } else if (process.argv[2]) {
     await evaluate('window.requestAnimationFrame = () => 0');
     await wait(1500);
     const frame = await evaluate('window.__previewFrame()');
@@ -65,13 +89,16 @@ try {
     await writeFile(process.argv[2], Buffer.from(frame.split(',')[1], 'base64'));
   }
   if (result.errors?.length || !result.playing) process.exitCode = 1;
+  finished = true;
 } finally {
   socket?.close();
   if (process.platform === 'win32' && browser.pid && browser.exitCode === null) {
-    spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    spawnSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 10000 });
+    browser.kill();
   } else browser.kill();
   browser.stderr?.destroy();
   server.kill();
   await wait(1000);
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {});
+  setTimeout(() => process.exit(finished ? (process.exitCode || 0) : 1), 2000).unref();
 }

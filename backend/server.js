@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS account_sessions (
 CREATE TABLE IF NOT EXISTS account_saves (
   username TEXT PRIMARY KEY, payload TEXT, updated INTEGER
 );
+CREATE TABLE IF NOT EXISTS discord_accounts (
+  discord_id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL
+);
 `);
 
 const app = express();
@@ -60,7 +63,7 @@ app.use(express.json({ limit: '512kb' }));
 // cross-origin use from the static host (GitHub Pages) — allowlist only,
 // bearer tokens (no cookies) so credentialed CORS is never needed.
 const ALLOWED_ORIGINS = new Set(
-  (process.env.CORS_ORIGINS || 'https://goldengoatgardenssa.github.io,http://localhost:3400,http://127.0.0.1:3400')
+  (process.env.CORS_ORIGINS || 'https://traystrees50.github.io,https://goldengoatgardenssa.github.io,http://localhost:3400,http://127.0.0.1:3400')
     .split(',').map((s) => s.trim()).filter(Boolean)
 );
 app.use((req, res, next) => {
@@ -200,6 +203,94 @@ app.post('/api/auth/logout', (req, res) => {
   const m = /^Bearer ([a-f0-9]{64})$/.exec(String(req.headers.authorization || ''));
   if (m) db.prepare('DELETE FROM account_sessions WHERE token_hash = ?').run(tokenHash(m[1]));
   res.json({ ok: true });
+});
+
+/* Optional Discord OAuth sign-in. Secrets and redirect URLs stay on the server. */
+const discordId = process.env.DISCORD_CLIENT_ID || '';
+const discordSecret = process.env.DISCORD_CLIENT_SECRET || '';
+const discordRedirect = process.env.DISCORD_REDIRECT_URI || '';
+const discordGame = process.env.DISCORD_GAME_URL || '';
+function validDiscordUrl(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname));
+  } catch { return false; }
+}
+const discordEnabled = Boolean(discordId && discordSecret && validDiscordUrl(discordRedirect) && validDiscordUrl(discordGame));
+const discordStates = new Map(), discordTickets = new Map();
+const randomKey = () => randomBytes(32).toString('hex');
+function pruneDiscord() {
+  const now = Date.now();
+  for (const map of [discordStates, discordTickets]) for (const [key, value] of map) {
+    if (value.expires < now) map.delete(key);
+  }
+}
+app.get('/api/auth/discord/status', (_req, res) => res.json({ ok: true, enabled: discordEnabled }));
+app.get('/api/auth/discord/start', (req, res) => {
+  if (!discordEnabled) return res.status(503).json({ error: 'Discord sign-in is not configured' });
+  if (authRateLimited(req)) return res.status(429).json({ error: 'try again later' });
+  pruneDiscord();
+  const state = randomKey();
+  discordStates.set(state, { expires: Date.now() + 600000 });
+  const secure = discordRedirect.startsWith('https:') ? '; Secure' : '';
+  res.set('Set-Cookie', 'sz_discord_state=' + state + '; HttpOnly; SameSite=Lax; Path=/api/auth/discord; Max-Age=600' + secure);
+  const url = new URL('https://discord.com/oauth2/authorize');
+  url.search = new URLSearchParams({ client_id: discordId, redirect_uri: discordRedirect, response_type: 'code', scope: 'identify', state }).toString();
+  res.redirect(url.toString());
+});
+app.get('/api/auth/discord/callback', async (req, res) => {
+  if (!discordEnabled) return res.status(503).send('Discord sign-in is not configured');
+  const secure = discordRedirect.startsWith('https:') ? '; Secure' : '';
+  res.set('Set-Cookie', 'sz_discord_state=; HttpOnly; SameSite=Lax; Path=/api/auth/discord; Max-Age=0' + secure);
+  const fail = () => res.redirect(discordGame + '#discord_error=1');
+  const state = String(req.query.state || '');
+  const cookie = /(?:^|;\s*)sz_discord_state=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  const record = discordStates.get(state);
+  discordStates.delete(state);
+  if (!cookie || cookie !== state || !record || record.expires < Date.now() || !req.query.code) return fail();
+  try {
+    const tokenResponse = await fetch('https://discord.com/api/oauth2/token', {
+      method: 'POST', body: new URLSearchParams({ client_id: discordId, client_secret: discordSecret,
+        grant_type: 'authorization_code', code: String(req.query.code), redirect_uri: discordRedirect }),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!tokenResponse.ok) return fail();
+    const token = await tokenResponse.json();
+    const userResponse = await fetch('https://discord.com/api/v10/users/@me', {
+      headers: { authorization: 'Bearer ' + token.access_token }, signal: AbortSignal.timeout(10000)
+    });
+    if (!userResponse.ok) return fail();
+    const user = await userResponse.json();
+    if (!/^\d{15,22}$/.test(String(user.id))) return fail();
+    let link = db.prepare('SELECT username FROM discord_accounts WHERE discord_id = ?').get(user.id);
+    if (!link) {
+      const username = 'discord_' + user.id;
+      const playerId = 'p' + randomBytes(8).toString('hex'), salt = randomBytes(16).toString('hex');
+      const display = clean(user.global_name || user.username, 24) || 'Player';
+      const now = Date.now();
+      db.exec('BEGIN');
+      try {
+        db.prepare('INSERT INTO accounts (username, display, player_id, pass_salt, pass_hash, recovery_salt, recovery_hash, created, last_login) VALUES (?,?,?,?,?,?,?,?,?)')
+          .run(username, display, playerId, salt, hashSecret(randomKey(), salt), salt, hashSecret(randomKey(), salt), now, now);
+        db.prepare('INSERT INTO discord_accounts (discord_id, username) VALUES (?,?)').run(user.id, username);
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      link = { username };
+    }
+    const account = db.prepare('SELECT display, player_id FROM accounts WHERE username = ?').get(link.username);
+    if (!account) return fail();
+    const ticket = randomKey();
+    discordTickets.set(ticket, { username: link.username, display: account.display, playerId: account.player_id, expires: Date.now() + 60000 });
+    res.redirect(discordGame + '#discord_ticket=' + ticket);
+  } catch { return fail(); }
+});
+app.post('/api/auth/discord/exchange', (req, res) => {
+  pruneDiscord();
+  const ticket = String(req.body?.ticket || ''), entry = discordTickets.get(ticket);
+  discordTickets.delete(ticket);
+  if (!entry || entry.expires < Date.now()) return res.status(401).json({ error: 'Discord sign-in expired' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, username: entry.username, display: entry.display, playerId: entry.playerId, token: issuePlayerToken(entry.username) });
 });
 
 app.get('/api/account/save', (req, res) => {

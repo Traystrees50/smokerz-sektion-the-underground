@@ -7,6 +7,9 @@ import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
 import { blip, step, click, engine, action, setSoundEnabled } from '../audio/sfx.js';
 import { initRadio } from './radio.js';
 import { roundedBox } from './geometry.js';
+import { createOutbreak } from './outbreak.js';
+import { createCrewDisplay } from './crew-display.js';
+import { addStreetDetails } from './street-detail.js';
 import { API, WS_URL } from './api.js';
 import * as Auth from './auth.js';
 import { createNPCs } from './npcs.js';
@@ -85,6 +88,7 @@ const rrange = (a, b) => a + rnd() * (b - a);
 
 const CELLS = CELL;
 const world = createWorld(scene, rnd);
+addStreetDetails({ scene, districts: DISTRICTS, heightAt, colliders: world.colliders, sign: world.sign });
 const colliders = world.colliders;
 world.lots = [];
 const blockMat = world.M;
@@ -1340,6 +1344,24 @@ function buildVehicle(type, x, z) {
 buildVehicle('sport', 8, 22);
 buildVehicle('moto', 2, 26);
 buildVehicle('dirt', -6, 30);
+// Traffic follows the main avenue. Press F near a vehicle to take control.
+const traffic = [
+  { vehicle: buildVehicle('muscle', 2.7, -40), phase: 2.23 },
+  { vehicle: buildVehicle('sport', -2.7, 42), phase: 5.4 }
+];
+function updateTraffic(dt) {
+  for (const car of traffic) {
+    const v = car.vehicle;
+    if (car.taken || state.inCar === v) continue;
+    car.phase += dt * 0.13;
+    const phase = car.phase, x = 2.7 * Math.tanh(4 * Math.sin(phase)), z = 65 * Math.cos(phase);
+    const dx = 10.8 * Math.cos(phase) / Math.cosh(4 * Math.sin(phase)) ** 2;
+    const dz = -65 * Math.sin(phase);
+    v.yaw = Math.atan2(dx, dz);
+    v.mesh.position.set(x, heightAt(x, z), z);
+    v.mesh.rotation.y = v.yaw;
+  }
+}
 registerLots();
 let community = { points: [], creatorPoints: [] };
 let creatorsDB = [];
@@ -1666,6 +1688,7 @@ function toggleVehicle() {
   if (state.inCar) {
     const v = state.inCar;
     state.inCar = null;
+    v.mesh.visible = true;
     engine(false);
     action('vehicle');
     player.pos.set(v.mesh.position.x + 2.2, heightAt(v.mesh.position.x + 2.2, v.mesh.position.z), v.mesh.position.z);
@@ -1674,11 +1697,13 @@ function toggleVehicle() {
   }
   const v = nearestVehicle();
   if (!v) return toast('no ride nearby');
+  const movingCar = traffic.find(c => c.vehicle === v);
+  if (movingCar) movingCar.taken = true;
   state.inCar = v;
   action('vehicle');
-  v.yaw = player.yaw;
+  player.yaw = v.yaw;
   rig.visible = false;
-  toast(v.type === 'bike' ? 'bike' : 'car');
+  toast(v.type === 'moto' || v.type === 'dirt' ? 'bike' : 'car');
 }
 function driveVehicle(dt, ix, iz) {
   const v = state.inCar;
@@ -1696,6 +1721,14 @@ function driveVehicle(dt, ix, iz) {
   resolve(v.mesh.position, v.type === 'moto' || v.type === 'dirt' ? 0.7 : 1.6);
   v.mesh.position.y = heightAt(v.mesh.position.x, v.mesh.position.z);
   player.pos.copy(v.mesh.position);
+  v.mesh.visible = player.camMode !== 0;
+
+  if (player.camMode === 0) {
+    const dx = Math.sin(v.yaw), dz = Math.cos(v.yaw);
+    camera.position.set(v.mesh.position.x + dx * 0.35, v.mesh.position.y + 1.45, v.mesh.position.z + dz * 0.35);
+    camera.lookAt(v.mesh.position.x + dx * 10, v.mesh.position.y + 1.4, v.mesh.position.z + dz * 10);
+    return;
+  }
 
   const dist = player.camMode === 3 ? 13 : player.camMode === 2 ? 7.5 : 9.5;
   const back = player.camMode === 0 ? 0.6 : dist;
@@ -1800,6 +1833,7 @@ let plotState = { title: 'THE SUPPLY RUN', hint: '' };
 
 function interact() {
   if (!inside) {
+    if (interactOutbreak()) return;
     const beat = story.nearest(player.pos);
     if (beat) return advanceStory();
     const npc = npcSys.nearest(player.pos);
@@ -2444,73 +2478,168 @@ const SLOTS = [
   { key: 'glasses', label: 'shades', opts: [['off', 0], ['on', 55]] },
   { key: 'goat', label: 'GOAT outfit', opts: [['off', 0], ['on', 250]] },
 ];
-function openWardrobe() {
-  document.getElementById('pause').classList.add('hidden');
-  document.getElementById('wardrobe').classList.remove('hidden');
-  const box = document.getElementById('wSlots');
-  box.innerHTML = '';
-  for (const s of SLOTS) {
-    const row = document.createElement('div');
-    row.className = 'recipe';
-    row.innerHTML = `<span>${s.label}</span>`;
-    const wrap = document.createElement('span');
-    for (const [val, price] of s.opts) {
-      const b = document.createElement('button');
-      b.textContent = val === 'off' ? '—' : val;
-      b.style.marginLeft = '4px';
-      if (price) b.title = `${price} buds`;
-      b.onclick = () => {
-        if (price && state.buds < price) return note(`need ${price} buds`);
-        if (price) state.buds -= price;
-        applySlot(s.key, val);
-        note(`${s.label} → ${val}`);
-        syncHud(); save(); openWardrobe();
-      };
-      wrap.appendChild(b);
-    }
-    row.appendChild(wrap);
-    box.appendChild(row);
+let wardrobeDraft = null, wardrobeOwned = null, wardrobePreview = null;
+const colorKeys = new Set(['hoodie', 'pants', 'sneakers']);
+function slotValue(c, key) {
+  if (key === 'chain') return c.chain ? 'gold' : 'off';
+  if (key === 'glasses' || key === 'goat') return c[key] ? 'on' : 'off';
+  if (key === 'hat') return c.hat || 'none';
+  return c[key];
+}
+function setDraftSlot(key, val) {
+  if (key === 'chain') wardrobeDraft.chain = val === 'gold';
+  else if (key === 'glasses' || key === 'goat') wardrobeDraft[key] = val === 'on';
+  else if (key === 'hat') wardrobeDraft.hat = val === 'none' ? '' : val;
+  else wardrobeDraft[key] = val;
+}
+function createWardrobePreview() {
+  const canvas = document.getElementById('wardrobePreview');
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }); }
+  catch { return null; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setSize(300, 340, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const previewScene = new THREE.Scene();
+  previewScene.background = new THREE.Color('#14212a');
+  const previewCamera = new THREE.PerspectiveCamera(36, 300 / 340, 0.1, 20);
+  previewCamera.position.set(0, 1.25, 4.5); previewCamera.lookAt(0, 1.08, 0);
+  previewScene.add(new THREE.HemisphereLight('#e2f4ff', '#47535b', 2.2));
+  const key = new THREE.DirectionalLight('#fff1d7', 2.6);
+  key.position.set(3, 5, 4); previewScene.add(key);
+  const rim = new THREE.DirectionalLight('#6fcfff', 1.7);
+  rim.position.set(-3, 2, -3); previewScene.add(rim);
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.12, 32),
+    new THREE.MeshStandardMaterial({ color: '#34434c', metalness: 0.25, roughness: 0.6 }));
+  floor.position.y = -0.06; previewScene.add(floor);
+  const model = rig.clone(true), originals = [], copies = [], materials = new Map();
+  rig.traverse(o => originals.push(o)); model.traverse(o => copies.push(o));
+  const objects = new Map(originals.map((o, i) => [o, copies[i]]));
+  for (const o of copies) if (o.material) {
+    const copy = m => { if (!materials.has(m)) materials.set(m, m.clone()); return materials.get(m); };
+    o.material = Array.isArray(o.material) ? o.material.map(copy) : copy(o.material);
   }
-  const gb = document.getElementById('wGarage');
-  gb.innerHTML = '';
+  model.position.set(0, 0, 0); model.rotation.set(0, 0, 0); model.scale.setScalar(1); model.visible = true;
+  previewScene.add(model);
+  return { renderer, scene: previewScene, camera: previewCamera, model, objects, materials, floor };
+}
+function refreshWardrobePreview() {
+  const p = wardrobePreview;
+  if (!p || !wardrobeDraft) return;
+  const c = wardrobeDraft, m = p.materials, o = p.objects;
+  m.get(bodyMat)?.color.set(c.hoodie || '#39ff9b');
+  m.get(armMat)?.color.set(c.hoodie || '#39ff9b').multiplyScalar(0.55);
+  m.get(pantsMat)?.color.set(c.pants || '#2a3138');
+  m.get(shoeMat)?.color.set(c.sneakers || '#f2f4f0');
+  o.get(chain).visible = Boolean(c.chain || c.goat);
+  o.get(glasses).visible = Boolean(c.glasses);
+  o.get(backpack).visible = c.pack !== false;
+  o.get(capMesh).visible = c.hat === 'cap';
+  o.get(beanieMesh).visible = c.hat === 'beanie';
+  o.get(crownMesh).visible = c.hat === 'crown' || Boolean(c.goat);
+  o.get(hornL).visible = o.get(hornR).visible = Boolean(c.goat);
+  if (c.goat) {
+    m.get(bodyMat)?.color.set('#e8b53c'); m.get(pantsMat)?.color.set('#1a1a20'); m.get(shoeMat)?.color.set('#e8b53c');
+  }
+  p.model.rotation.y = Number(document.getElementById('wardrobeTurn').value) * Math.PI / 180;
+  p.renderer.render(p.scene, p.camera);
+}
+function wardrobeCost() {
+  let total = 0;
+  for (const s of SLOTS) {
+    const value = slotValue(wardrobeDraft, s.key);
+    const price = s.opts.find(([v]) => v === value)?.[1] || 0;
+    if (price && !wardrobeOwned.has(s.key + ':' + value)) total += price;
+  }
+  return total;
+}
+function renderWardrobe() {
+  const slots = document.getElementById('wSlots');
+  slots.replaceChildren();
+  for (const s of SLOTS) {
+    const row = document.createElement('div'), label = document.createElement('b'), options = document.createElement('div');
+    row.className = 'recipe'; label.textContent = s.label; options.className = 'slotOptions';
+    for (const [val, price] of s.opts) {
+      const b = document.createElement('button'), color = colorKeys.has(s.key);
+      const selected = slotValue(wardrobeDraft, s.key) === val;
+      b.className = (color ? 'colorOption ' : '') + (selected ? 'on' : '');
+      b.textContent = color ? '' : val;
+      if (color) b.style.backgroundColor = val;
+      const cost = wardrobeOwned.has(s.key + ':' + val) ? 0 : price;
+      b.title = val + (cost ? ' · ' + cost + ' buds' : '');
+      b.setAttribute('aria-label', s.label + ' ' + b.title);
+      b.setAttribute('aria-pressed', String(selected));
+      b.onclick = () => {
+        setDraftSlot(s.key, val); renderWardrobe(); refreshWardrobePreview();
+      };
+      options.appendChild(b);
+    }
+    row.append(label, options); slots.appendChild(row);
+  }
+  const cost = wardrobeCost();
+  note(cost ? 'Outfit purchase on save · ' + cost + ' buds' : 'Outfit preview · no purchase needed');
+}
+function renderGarage() {
+  const gb = document.getElementById('wGarage'); gb.replaceChildren();
   for (const [type, spec] of Object.entries(VEHICLE_TYPES)) {
     const owned = (state.garage || []).includes(type);
-    const row = document.createElement('div');
-    row.className = 'recipe';
-    row.innerHTML = `<span>${spec.label}</span>`;
-    const b = document.createElement('button');
-    b.textContent = owned ? 'spawn' : `${spec.price} buds`;
+    const row = document.createElement('div'), label = document.createElement('span'), b = document.createElement('button');
+    row.className = 'recipe'; label.textContent = spec.label;
+    b.textContent = owned ? 'spawn' : spec.price + ' buds';
     b.onclick = () => {
       if (!owned) {
-        if (state.buds < spec.price) return note(`need ${spec.price} buds`);
-        state.buds -= spec.price;
-        state.garage = [...(state.garage || []), type];
-        note(`${spec.label} unlocked`);
+        if (state.buds < spec.price) return note('need ' + spec.price + ' buds');
+        state.buds -= spec.price; state.garage = [...(state.garage || []), type];
+        note(spec.label + ' unlocked');
       } else {
         const p = player.pos;
         buildVehicle(type, p.x + Math.sin(player.yaw) * 3, p.z + Math.cos(player.yaw) * 3);
-        note(`${spec.label} delivered`);
+        note(spec.label + ' delivered');
       }
-      syncHud(); save(); openWardrobe();
+      syncHud(); save(); renderGarage();
     };
-    row.appendChild(b);
-    gb.appendChild(row);
+    row.append(label, b); gb.appendChild(row);
   }
 }
-function applySlot(key, val) {
-  const c = state.cosmetics;
-  if (key === 'chain') c.chain = val === 'gold';
-  else if (key === 'glasses') c.glasses = val === 'on';
-  else if (key === 'goat') c.goat = val === 'on';
-  else if (key === 'hat') c.hat = val === 'none' ? '' : val;
-  else c[key] = val;
-  applyCosmetics();
+function openWardrobe() {
+  state.playing = false; keys.clear();
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('wardrobe').classList.remove('hidden');
+  wardrobeDraft = { ...state.cosmetics };
+  wardrobeOwned = new Set(state.cosmeticOwned || []);
+  // Existing equipped items were already acquired in older saves.
+  for (const s of SLOTS) wardrobeOwned.add(s.key + ':' + slotValue(state.cosmetics, s.key));
+  document.getElementById('wardrobeTurn').value = '0';
+  wardrobePreview = createWardrobePreview();
+  renderWardrobe(); renderGarage(); refreshWardrobePreview();
+  if (!wardrobePreview) note('3D preview unavailable on this device');
 }
-const note = (t) => { document.getElementById('wNote').textContent = t; };
-document.getElementById('openWardrobe').onclick = openWardrobe;
-document.getElementById('closeWardrobe').onclick = () => {
+function closeWardrobe() {
+  if (wardrobePreview) {
+    for (const m of wardrobePreview.materials.values()) m.dispose();
+    wardrobePreview.floor.geometry.dispose(); wardrobePreview.floor.material.dispose();
+    wardrobePreview.renderer.dispose(); wardrobePreview.renderer.forceContextLoss();
+    const canvas = document.getElementById('wardrobePreview');
+    canvas.replaceWith(canvas.cloneNode(false));
+    wardrobePreview = null;
+  }
+  wardrobeDraft = wardrobeOwned = null;
   document.getElementById('wardrobe').classList.add('hidden');
   state.playing = true;
+}
+const note = t => { document.getElementById('wNote').textContent = t; };
+document.getElementById('openWardrobe').onclick = openWardrobe;
+document.getElementById('closeWardrobe').onclick = closeWardrobe;
+document.getElementById('wardrobeTurn').oninput = refreshWardrobePreview;
+document.getElementById('saveWardrobe').onclick = () => {
+  if (!wardrobeDraft) return;
+  const cost = wardrobeCost();
+  if (state.buds < cost) return note('need ' + cost + ' buds to save this outfit');
+  state.buds -= cost;
+  for (const s of SLOTS) wardrobeOwned.add(s.key + ':' + slotValue(wardrobeDraft, s.key));
+  state.cosmeticOwned = [...wardrobeOwned];
+  state.cosmetics = { ...wardrobeDraft };
+  applyCosmetics(); syncHud(); save(); closeWardrobe();
 };
 
 /* ============================ REALTIME MULTIPLAYER ============================ */
@@ -2835,6 +2964,100 @@ beacons.innerHTML = '<div id="beacon" class="hidden"></div><div id="beaconLbl" c
 document.body.appendChild(beacons);
 
 /* Daily field survey */
+const OUTBREAK_TRACK = 'outbreak-field';
+const outbreak = createOutbreak({ scene, heightAt, colliders });
+const crewDisplay = createCrewDisplay({ scene, heightAt });
+function renderCrewDisplayList() {
+  const list = document.getElementById('crewDisplayList');
+  list.replaceChildren();
+  for (const name of state.crewNames || []) {
+    const row = document.createElement('div'), label = document.createElement('span'), remove = document.createElement('button');
+    row.className = 'recipe'; label.textContent = name; remove.textContent = 'remove';
+    remove.onclick = () => {
+      state.crewNames = state.crewNames.filter(n => n !== name);
+      crewDisplay.rebuild(state.crewNames); renderCrewDisplayList(); save();
+    };
+    row.append(label, remove); list.appendChild(row);
+  }
+}
+document.getElementById('pauseCrewDisplay').onclick = () => {
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('crewDisplayPanel').classList.remove('hidden');
+  renderCrewDisplayList();
+};
+document.getElementById('closeCrewDisplay').onclick = () => {
+  document.getElementById('crewDisplayPanel').classList.add('hidden');
+  document.getElementById('pause').classList.remove('hidden');
+};
+document.getElementById('addCrewDisplay').onclick = () => {
+  const input = document.getElementById('crewDisplayName'), note = document.getElementById('crewDisplayNote');
+  const name = input.value.trim(), names = state.crewNames || [];
+  if (name.length < 2 || names.length >= 6 || names.some(n => n.toLowerCase() === name.toLowerCase())) {
+    note.textContent = 'Enter a unique name, with up to six displays.'; return;
+  }
+  state.crewNames = [...names, name]; input.value = ''; note.textContent = 'Display added.';
+  crewDisplay.rebuild(state.crewNames); renderCrewDisplayList(); save();
+};
+let sceneIntro = null;
+function startFieldIntro() {
+  sceneIntro = { start: performance.now(), origin: player.pos.clone() };
+  rig.visible = true;
+  state.playing = false; keys.clear();
+  document.getElementById('fieldIntro').classList.remove('hidden');
+}
+function endFieldIntro() {
+  sceneIntro = null;
+  document.getElementById('fieldIntro').classList.add('hidden');
+  state.playing = true;
+}
+document.getElementById('skipFieldIntro').onclick = endFieldIntro;
+function updateFieldIntro() {
+  if (!sceneIntro) return;
+  const elapsed = (performance.now() - sceneIntro.start) / 1000;
+  if (elapsed > 3.5) { endFieldIntro(); return; }
+  const a = -0.9 + elapsed * 0.48, p = sceneIntro.origin;
+  camera.position.set(p.x + Math.sin(a) * 4.2, p.y + 1.9 + elapsed * 0.12, p.z + Math.cos(a) * 4.2);
+  camera.lookAt(p.x, p.y + 1.1, p.z);
+}
+function syncOutbreak() {
+  const p = state.missions.outbreak;
+  const count = p?.scanned?.length || 0;
+  document.getElementById('outbreakProgress').textContent = p?.complete ? 'complete' :
+    p?.started ? count + '/3 scanned' : 'field assignment';
+  const b = document.getElementById('outbreakStart');
+  b.disabled = Boolean(p?.complete);
+  b.textContent = p?.complete ? 'complete' : p?.started ? 'track' : 'start mission';
+}
+document.getElementById('outbreakStart').onclick = () => {
+  const first = !state.missions.outbreak?.started;
+  if (first) state.missions.outbreak = { started: true, scanned: [], complete: false };
+  if (state.missions.outbreak.complete) return;
+  prog.active = OUTBREAK_TRACK;
+  const t = outbreak.target(state.missions.outbreak);
+  if (t) setWaypoint(t.x, t.z);
+  document.getElementById('journal').classList.add('hidden'); state.playing = true;
+  if (first && !matchMedia('(prefers-reduced-motion: reduce)').matches) startFieldIntro();
+  save();
+};
+function interactOutbreak() {
+  const p = state.missions.outbreak;
+  if (!p?.started || p.complete || state.inCar) return false;
+  const actor = outbreak.nearby(p, player.pos);
+  if (actor) {
+    p.scanned.push(actor.id); blip('rare');
+    toast('Infected scanned · ' + p.scanned.length + '/3');
+    const t = outbreak.target(p);
+    if (t && prog.active === OUTBREAK_TRACK) setWaypoint(t.x, t.z);
+    save(); return true;
+  }
+  if (p.scanned.length >= 3 && Math.hypot(player.pos.x, player.pos.z + 19) < 4) {
+    p.complete = true; state.buds += 180; addXp(prog, 200, levelUp);
+    if (prog.active === OUTBREAK_TRACK) prog.active = null;
+    clearWaypoint(); action('mission'); toast('Field report delivered · +180 buds +200 XP');
+    syncHud(); save(); return true;
+  }
+  return false;
+}
 const SURVEY_TRACK = 'district-survey';
 const SURVEY_DISTRICTS = ['docks', 'bazaar', 'green', 'arena'];
 const surveyMarker = new THREE.Group();
@@ -2940,6 +3163,7 @@ function syncJournal() {
   const list = document.getElementById('jList');
   if (!list || document.getElementById('journal').classList.contains('hidden')) return;
   syncSurvey();
+  syncOutbreak();
   list.innerHTML = '';
   for (const m of MISSIONS) {
     const done = prog.done[m.id];
@@ -3371,7 +3595,7 @@ let saveTimer = null;
 function payload() {
   return {
     id: state.id, name: state.name, x: player.pos.x, y: player.pos.y, z: player.pos.z,
-    buds: state.buds, prog, cosmetics: state.cosmetics, garage: state.garage || [], book: huntProgress.book, challenges, lots: state.lots, collected: state.collected,
+    buds: state.buds, prog, cosmetics: state.cosmetics, cosmeticOwned: state.cosmeticOwned || [], crewNames: state.crewNames || [], friends: state.friends || [], garage: state.garage || [], book: huntProgress.book, challenges, lots: state.lots, collected: state.collected,
     inventory: state.inventory, missions: state.missions, blocks: state.blocks,
   };
 }
@@ -3442,8 +3666,11 @@ function animate() {
   lightCheck -= dt;
   if (lightCheck <= 0) { updateLocalLights(); lightCheck = 1; }
   surveyMarker.visible = false;
+  outbreak.update(state.playing ? dt : 0, state.missions.outbreak, player.pos, Boolean(inside));
+  crewDisplay.update(performance.now() / 1000, player.pos);
 
   if (state.playing) {
+    updateTraffic(dt);
     updatePlayer(dt);
     if (state.buildMode) refreshGhost();
     const dd = districtAt(player.pos.x, player.pos.z);
@@ -3459,11 +3686,15 @@ function animate() {
     } else prog.stats.dist += Math.hypot(player.vel.x, player.vel.z) * dt;
     checkMissions();
     updateTrial(dt);
-    if (!trial && prog.active && prog.active !== SURVEY_TRACK) {
+    if (!trial && prog.active && prog.active !== SURVEY_TRACK && prog.active !== OUTBREAK_TRACK) {
       const obj = objectiveFor(missionById(prog.active));
       if (obj) pointBeacon(obj.pos, obj.label);
     }
     if (!trial && prog.active === SURVEY_TRACK) updateSurvey();
+    if (!trial && prog.active === OUTBREAK_TRACK) {
+      const t = outbreak.target(state.missions.outbreak);
+      if (t) pointBeacon(new THREE.Vector3(t.x, heightAt(t.x, t.z) + 2, t.z), t.label);
+    }
   }
 
   let ringCount = 0;
@@ -3546,14 +3777,21 @@ function animate() {
   }
   else if (state.playing && !waypoint && !stickId && !inside) { move.x = 0; move.y = 0; }
   if (state.playing && !inside) {
+    const infected = outbreak.nearby(state.missions.outbreak, player.pos);
     const beat = story.nearest(player.pos);
     const talk = beat ? null : npcSys.nearest(player.pos);
     const pick = talk || beat ? null : items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
     if (pick && !talk && pick.position.distanceTo(player.pos) < 1.7) { collect(pick); buzz(16); }
-    if (beat) hintEl.innerHTML = '<b>E</b> ' + beat.text;
+    if (infected) hintEl.innerHTML = '<b>E</b> scan infected';
+    else if (state.missions.outbreak?.started && !state.missions.outbreak.complete &&
+      state.missions.outbreak.scanned.length >= 3 && Math.hypot(player.pos.x, player.pos.z + 19) < 4)
+      hintEl.innerHTML = '<b>E</b> deliver field report';
+    else if (beat) hintEl.innerHTML = '<b>E</b> ' + beat.text;
     else if (talk) hintEl.innerHTML = '<b>E</b> talk to ' + talk.name;
     else if (pick) hintEl.innerHTML = '<b>E</b> take ' + pick.userData.name;
-    hintEl.classList.toggle('hidden', !beat && !talk && !pick);
+    const report = state.missions.outbreak?.started && !state.missions.outbreak.complete &&
+      state.missions.outbreak.scanned.length >= 3 && Math.hypot(player.pos.x, player.pos.z + 19) < 4;
+    hintEl.classList.toggle('hidden', !infected && !report && !beat && !talk && !pick);
   } else hintEl.classList.add('hidden');
   if (state.playing) npcSys.update(dt, player.pos);
 
@@ -3621,6 +3859,7 @@ function animate() {
     }
     arr.needsUpdate = true;
   }
+  updateFieldIntro();
   sky.position.set(camera.position.x, 0, camera.position.z);
   const shadowX = Math.round(camera.position.x / 2) * 2;
   const shadowZ = Math.round(camera.position.z / 2) * 2;
@@ -3726,7 +3965,16 @@ document.getElementById('signOut').onclick = async () => {
 };
 
 async function boot() {
-  const session = await Auth.restoreSession().catch(() => ({ ok: false }));
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const ticket = fragment.get('discord_ticket');
+  const discordError = fragment.has('discord_error');
+  if (ticket || discordError) history.replaceState(null, '', location.pathname + location.search);
+  let session = null;
+  if (ticket) session = await Auth.acceptDiscordTicket(ticket).catch(() => ({ ok: false }));
+  if (!session?.ok) session = await Auth.restoreSession().catch(() => ({ ok: false }));
+  fetch(API('/api/auth/discord/status')).then(r => r.json()).then(data => {
+    if (data.enabled) document.getElementById('discordSignIn').classList.remove('hidden');
+  }).catch(() => {});
   if (session.ok) {
     if (session.playerId) { state.id = session.playerId; localStorage.setItem('sz-id', state.id); }
     if (session.display) document.getElementById('name').value = session.display;
@@ -3736,6 +3984,7 @@ async function boot() {
     document.getElementById('authNote').textContent = reachable
       ? 'sign in to keep your save on every device'
       : 'accounts on this device for now — cloud sign-in turns on with the game server';
+    if (discordError || ticket) document.getElementById('authNote').textContent = 'Discord sign-in failed. Please try again.';
   }
   const local = localStorage.getItem('sz-save');
   if (local) {
@@ -3744,6 +3993,7 @@ async function boot() {
   const remote = await fetch(API(`/api/load/${state.id}`), { headers: Auth.auth.token ? { authorization: `Bearer ${Auth.auth.token}` } : {} }).then((r) => r.json()).catch(() => ({}));
   if (remote?.found) document.getElementById('saveNote').textContent = `welcome back ${remote.name || ''} · ${remote.collected?.length || 0} found`;
 }
+document.getElementById('discordSignIn').onclick = () => { location.href = API('/api/auth/discord/start'); };
 boot();
 
 function applySave(data) {
@@ -3757,6 +4007,10 @@ function applySave(data) {
   state.inventory = data.inventory || {};
   state.missions = data.missions || {};
   state.cosmetics = { ...state.cosmetics, ...(data.cosmetics || {}) };
+  state.cosmeticOwned = data.cosmeticOwned || [];
+  state.crewNames = Array.isArray(data.crewNames) ? data.crewNames.filter(n => typeof n === 'string').slice(0, 6).map(n => n.slice(0, 24)) : [];
+  state.friends = Array.isArray(data.friends) ? data.friends : [];
+  crewDisplay.rebuild(state.crewNames);
   state.garage = data.garage || [];
   Object.assign(huntProgress.book, data.book || {});
   if (data.prog) Object.assign(prog, data.prog), prog.stats = { byRarity: {}, ...(data.prog.stats || {}) };
@@ -3770,7 +4024,6 @@ function applySave(data) {
     if (saved?.key === challenges[period].key) challenges[period].got = Math.min(saved.got || 0, challenges[period].need);
   }
   applyCosmetics();
-  bodyMat.color.set(state.cosmetics.color || '#39ff9b');
   for (const it of items) if (state.collected.includes(it.userData.id)) { it.userData.taken = true; scene.remove(it); }
   for (const b of data.blocks || []) {
     const m = makeBlockMesh(b.m);
@@ -3863,9 +4116,11 @@ function pause() {
 }
 
 /* ============================ SETTINGS ============================ */
+var renderScale = 1, fpsSamples = 0, fpsTime = 0;
 function applyQuality() {
-  const ratio = settings.quality === 'high' ? Math.min(devicePixelRatio, 2) : settings.quality === 'low' ? 1 : Math.min(devicePixelRatio, 1.5);
-  renderer.setPixelRatio(innerWidth < 820 ? Math.min(ratio, 1.2) : ratio);
+  const ratio = settings.quality === 'high' ? Math.min(devicePixelRatio, 2) :
+    settings.quality === 'low' ? 1 : Math.min(Math.max(devicePixelRatio, 1), 1.5);
+  renderer.setPixelRatio(ratio * (settings.quality === 'normal' ? renderScale : 1));
   renderer.shadowMap.enabled = settings.quality !== 'low';
   // The renderer controls shadows globally. Keep each object's shadow settings
   // so switching back from low quality restores its original appearance.
@@ -3882,31 +4137,25 @@ function applyQuality() {
   q.onchange = () => {
     settings.quality = q.value;
     localStorage.setItem('sz-q', settings.quality);
-    fpsSamples = 0; fpsTime = 0; qualityLocked = false;
+    fpsSamples = 0; fpsTime = 0; renderScale = 1;
     applyQuality();
   };
   snd.onchange = () => { settings.sound = snd.checked; localStorage.setItem('sz-snd', settings.sound ? '1' : '0'); setSoundEnabled(settings.sound); };
 }
 applyQuality();
 
-// auto-degrade once if the machine is struggling, never auto-upgrade
-var fpsSamples = 0, fpsTime = 0, qualityLocked = false;
+// Adjust render resolution gradually while preserving the selected quality.
 function watchFps(dt) {
-  if (document.hidden || !state.playing || dt > 0.5) { fpsSamples = 0; fpsTime = 0; return; }
-  if (qualityLocked || settings.quality === 'low') return;
+  if (document.hidden || !state.playing || dt > 2) { fpsSamples = 0; fpsTime = 0; return; }
+  if (settings.quality !== 'normal') return;
   fpsSamples++;
   fpsTime += dt;
   if (fpsTime < 4) return;
   const fps = fpsSamples / fpsTime;
   fpsSamples = 0; fpsTime = 0;
-  if (fps < 32) {
-    settings.quality = 'low';
-    localStorage.setItem('sz-q', 'low');
-    document.getElementById('setQuality').value = 'low';
-    applyQuality();
-    qualityLocked = true;
-    toast('quality lowered for smooth play');
-  }
+  const next = fps < 32 ? Math.max(0.8, renderScale - 0.1) :
+    fps > 55 ? Math.min(1, renderScale + 0.05) : renderScale;
+  if (Math.abs(next - renderScale) > 0.001) { renderScale = next; applyQuality(); }
 }
 
 addEventListener('beforeunload', save);

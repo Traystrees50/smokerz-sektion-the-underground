@@ -13,6 +13,7 @@ import { addStreetDetails } from './street-detail.js';
 import { API, WS_URL } from './api.js';
 import * as Auth from './auth.js';
 import { createNPCs } from './npcs.js';
+import { createCasino } from './casino.js';
 import { asphalt as texAsphalt, paving as texPaving, terrainGrain } from './textures.js';
 const D = (id) => DISTRICTS.find((d) => d.id === id);
 
@@ -1750,6 +1751,14 @@ function toast(t) {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => promptEl.classList.add('hidden'), 1600);
 }
+
+const casino = createCasino({
+  getBuds: () => state.buds,
+  addBuds: (n) => { state.buds += n; syncHud(); save(); },
+  toast,
+  canOpen: () => state.playing,
+});
+document.getElementById('btnCasino').onclick = () => casino.open();
 
 function plotText() {
   const { title, hint } = plotState;

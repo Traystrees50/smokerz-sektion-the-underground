@@ -6,6 +6,12 @@ const DIALOGUE = [
   ['Murphy', 'goat statue north of the avenue glows at night', 'touch it and the vault levers wake up'],
   ['LadyLotus', 'seeds in the greenlands, gold in the tunnels', '3 seed packets gets you my spare coil'],
   ['Perpertium', 'hop the tunnel mouth past the estates', 'bring me 3 goat statues and I will show you the vault'],
+  ['Eddie', 'Stake Weekly, Saturdays. Whole heap of giveaways.', 'press G, the casino floor is open. virtual buds only'],
+  ['Mikey', 'Hi guys, it is Mikey. Soon soon, the max win comes.', 'wizard machine is on the casino floor, press G'],
+  ['Stake Steve', 'New here? I will walk you through your first spin.', '10 free spins a day, then buds. no cashout'],
+  ['sumit96andro', 'Rumble Royale starting soon. Get your entries in.', 'arena first, casino after. press G'],
+  ['Brappo', 'Airdrop incoming. Sixty seconds, move fast.', 'trap house machine pays in buds, press G'],
+  ['Mistaker', 'You found me. Most people do not.', 'the tunnels keep secrets. so does the casino'],
   ['Kiwi', 'races run the ring road at night', 'find me 3 golden bongs and the sport car is yours'],
   ['Harbor Ellis', 'The docks have been quiet since the last shipment.', 'The bonded warehouse is east of the cranes.'],
   ['Mika Vale', 'The Bazaar opens every day at the lantern gate.', 'I keep the good supplies at the south stalls.'],
@@ -121,6 +127,12 @@ export function createNPCs({ scene, heightAt, addFollower }) {
   spawn(14, -6, 'Murphy', '#a06bff', [[14, -6], [15, 22]]);
   spawn(6, 34, 'LadyLotus', '#39ff9b', [[6, 34], [6, 12]]);
   spawn(-16, -22, 'Perpertium', '#ff7a59', [[-16, -22], [-11, -30]]);
+  spawn(188, -158, 'Eddie', '#ffd23c', [[188, -158], [192, -150]]);          // Creator Row
+  spawn(204, -158, 'Mikey', '#7fd7ff', [[204, -158], [208, -166]]);        // Creator Row
+  spawn(196, -174, 'Stake Steve', '#ffb46b', [[196, -174], [190, -170]]);  // Creator Row
+  spawn(324, -36, 'sumit96andro', '#7dff8f', [[324, -36], [330, -30]]);    // Arena
+  spawn(-188, 62, 'Brappo', '#ff7a59', [[-188, 62], [-182, 70]]);          // Trap District
+  spawn(-160, -188, 'Mistaker', '#cfc3ff', [[-160, -188], [-166, -182]]);  // Tunnels
   spawn(17, 40, 'Kiwi', '#7fd7ff', [[17, 40], [11, 30]]);
   spawn(-310, 57, 'Harbor Ellis', '#ffb46b', [[-310, 57], [-307, 40]]);
   spawn(39, 365, 'Mika Vale', '#ff9ecb', [[39, 365], [44, 353]]);

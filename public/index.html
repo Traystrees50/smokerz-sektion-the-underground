@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>SMOKERZ SEKTION: THE UNDERGROUND</title>
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
@@ -44,6 +44,7 @@
     <button id="btnCasino" class="ghost">🎰 Casino (G)</button>
   </header>
 
+  <button id="casinoChip" aria-label="waypoint to casino">🎰 CASINO</button>
   <div id="prompt" class="hidden"></div>
   <div id="hint" class="hidden"></div>
   <div id="plot"><b>THE SUPPLY RUN</b><span></span></div>
@@ -112,7 +113,9 @@
       <button data-act="jump" aria-label="jump">⤒<i>jump</i></button>
       <button data-act="use" aria-label="interact">E<i>use</i></button>
       <button data-act="build" aria-label="build">▣<i>build</i></button>
-      <button data-act="sprint" aria-label="sprint">»<i>run</i></button>
+      <button data-act="sprint" aria-label="hold to run">»<i>run</i></button>
+      <button data-act="casino" aria-label="open casino">🎰<i>casino</i></button>
+      <button data-act="travel" class="sec" aria-label="fast travel district">✈<i>travel</i></button>
       <button data-act="more" class="more" aria-label="more controls">•••</button>
       <button data-act="car" class="sec" aria-label="vehicle">⛟</button>
       <button data-act="crouch" class="sec" aria-label="crouch">⌄</button>

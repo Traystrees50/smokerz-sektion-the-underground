@@ -19,10 +19,11 @@ const D = (id) => DISTRICTS.find((d) => d.id === id);
 
 /* ============================ SETUP ============================ */
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const coarse = matchMedia('(pointer: coarse)').matches || innerWidth < 820;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-renderer.setPixelRatio(innerWidth < 820 ? 1 : Math.min(devicePixelRatio, 1.5));
+renderer.setPixelRatio(coarse ? Math.min(devicePixelRatio, 1.25) : Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -50,7 +51,7 @@ const sky = new THREE.Mesh(
   sky.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
 }
 scene.add(sky);
-scene.fog = new THREE.Fog('#9fc0c6', 165, 340);
+scene.fog = new THREE.Fog('#9fc0c6', coarse ? 95 : 150, coarse ? 215 : 320);
 
 const isPortrait = () => innerHeight > innerWidth;
 const camera = new THREE.PerspectiveCamera(isPortrait() || innerWidth < 820 ? 76 : 62, innerWidth / innerHeight, 0.1, 500);
@@ -61,10 +62,11 @@ const sun = new THREE.DirectionalLight('#fff0d0', 2.6);
 sun.target.position.set(0, 0, 0);
 sun.position.set(45, 80, 30);
 sun.castShadow = true;
-sun.shadow.mapSize.set(innerWidth < 820 ? 1024 : 1536, innerWidth < 820 ? 1024 : 1536);
+sun.shadow.mapSize.set(coarse ? 512 : 1536, coarse ? 512 : 1536);
 sun.shadow.bias = -0.0004;
-sun.shadow.camera.left = -70; sun.shadow.camera.right = 70;
-sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70;
+const SH = coarse ? 46 : 70;
+sun.shadow.camera.left = -SH; sun.shadow.camera.right = SH;
+sun.shadow.camera.top = SH; sun.shadow.camera.bottom = -SH;
 sun.shadow.normalBias = 0.035;
 sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun); scene.add(sun.target);
@@ -160,7 +162,7 @@ terrainGeo.dispose();
     inst.setMatrixAt(n++, m);
   }
   inst.instanceMatrix.needsUpdate = true;
-  inst.castShadow = true;
+  inst.castShadow = false;
   scene.add(inst);
 }
 
@@ -1467,92 +1469,130 @@ addEventListener('wheel', (e) => {
   camPitch = clamp(camPitch + e.deltaY * 0.0012, -0.15, 0.9);
 }, { passive: true });
 
-// touch look
-let lookId = null, lookX = 0, lookY = 0;
-canvas.addEventListener('touchstart', (e) => {
-  const t = e.changedTouches[0];
-  lookId = t.identifier; lookX = t.clientX; lookY = t.clientY;
-}, { passive: true });
-canvas.addEventListener('touchmove', (e) => {
-  const t = [...e.changedTouches].find((x) => x.identifier === lookId);
-  if (!t || state.inCar) return;
-  const k = settings.sens / 5;
-  camYaw -= (t.clientX - lookX) * 0.006 * k;
-  camPitch = clamp(camPitch + (t.clientY - lookY) * 0.005 * k, -0.15, 0.9);
-  lookX = t.clientX; lookY = t.clientY;
-}, { passive: true });
-canvas.addEventListener('touchend', () => (lookId = null));
-
-// joystick — dynamic origin, deadzone, push-past-85% sprints
+// Unified pointer controls: left stick moves, drag anywhere else looks,
+// pinch zooms. Pointer capture keeps multi-touch (stick + look + buttons)
+// from stealing each other's touches.
 const stick = document.getElementById('stick');
 const knob = document.getElementById('knob');
-const move = { x: 0, y: 0 };
+const move = { x: 0, y: 0, sprint: false };
 let stickId = null, stickOx = 0, stickOy = 0, stickR = 56, stickSprint = false;
+let lookId = null, lookX = 0, lookY = 0;
+const pointers = new Map();
 const buzz = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
 
-function stickMove(e) {
-  const t = [...e.changedTouches].find((x) => x.identifier === stickId);
-  if (!t) return;
-  let dx = t.clientX - stickOx, dy = t.clientY - stickOy;
+function stickMove(clientX, clientY) {
+  let dx = clientX - stickOx, dy = clientY - stickOy;
   const m = Math.hypot(dx, dy);
-  if (m < 7) { move.x = 0; move.y = 0; knob.style.transform = ''; stickSprint = false; return; }
-  const k = Math.min(1, m / stickR);
+  const dead = 6;
+  if (m < dead) { move.x = 0; move.y = 0; knob.style.transform = ''; stickSprint = false; return; }
+  const k = Math.min(1, (m - dead) / Math.max(1, stickR - dead));
   move.x = (dx / m) * k; move.y = (dy / m) * k;
-  const px = Math.min(stickR * 0.92, dx * 0.85), py = Math.min(stickR * 0.92, dy * 0.85);
+  const px = clamp(dx * 0.82, -stickR * 0.72, stickR * 0.72);
+  const py = clamp(dy * 0.82, -stickR * 0.72, stickR * 0.72);
   knob.style.transform = `translate(${px}px,${py}px)`;
-  if (!stickSprint && k > 0.85) { stickSprint = true; buzz(8); }
-  if (stickSprint && k < 0.72) stickSprint = false;
+  if (!stickSprint && k > 0.88) { stickSprint = true; buzz(8); }
+  if (stickSprint && k < 0.7) stickSprint = false;
 }
 function stickEnd() {
   stickId = null; move.x = 0; move.y = 0; stickSprint = false;
   knob.style.transform = ''; stick.classList.remove('live');
 }
-stick.addEventListener('touchstart', (e) => {
+stick.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
   const r = stick.getBoundingClientRect();
-  stickR = Math.max(46, r.width / 2);
-  stickId = e.changedTouches[0].identifier;
-  // origin follows the thumb when the press lands inside the pad
-  stickOx = r.left + r.width / 2; stickOy = r.top + r.height / 2;
+  stickR = Math.max(44, r.width / 2);
+  stickId = e.pointerId;
+  // dynamic origin where the thumb lands, clamped inside the pad
+  stickOx = clamp(e.clientX, r.left + 18, r.right - 18);
+  stickOy = clamp(e.clientY, r.top + 18, r.bottom - 18);
+  stick.setPointerCapture(e.pointerId);
   stick.classList.add('live');
-  stickMove(e);
-}, { passive: true });
-stick.addEventListener('touchmove', stickMove, { passive: true });
-stick.addEventListener('touchend', stickEnd);
-stick.addEventListener('touchcancel', stickEnd);
+  stickMove(e.clientX, e.clientY);
+});
+stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickMove(e.clientX, e.clientY); });
+for (const ev of ['pointerup', 'pointercancel']) stick.addEventListener(ev, (e) => { if (e.pointerId === stickId) stickEnd(); });
 
-// pinch to zoom the camera
-let pinchD = 0, pinchBase = 0;
-const pinchStart = (e) => { if (e.touches.length !== 2) return; pinchD = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); pinchBase = player.camDist; };
-const pinchMove = (e) => {
-  if (e.touches.length !== 2 || !pinchD) return;
-  const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-  player.camDist = Math.max(2.4, Math.min(9, pinchBase * (pinchD / d)));
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') return; // mouse drag handled above
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (lookId === null) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' || !pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (canvas._pinchD) player.camDist = clamp(player.camDist * (canvas._pinchD / Math.max(1, d)), 0.45, 1.8);
+    canvas._pinchD = d;
+    return;
+  }
+  if (e.pointerId !== lookId || state.inCar) return;
+  const k = settings.sens / 5;
+  camYaw -= (e.clientX - lookX) * 0.0052 * k;
+  camPitch = clamp(camPitch + (e.clientY - lookY) * 0.0042 * k, -0.12, 0.85);
+  lookX = e.clientX; lookY = e.clientY;
+});
+const endPointer = (e) => {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) canvas._pinchD = 0;
+  if (e.pointerId === lookId) {
+    const next = [...pointers.entries()][0];
+    lookId = next ? next[0] : null;
+    if (next) { lookX = next[1].x; lookY = next[1].y; }
+  }
 };
-renderer.domElement.addEventListener('touchstart', pinchStart, { passive: true });
-renderer.domElement.addEventListener('touchmove', pinchMove, { passive: true });
-renderer.domElement.addEventListener('touchend', () => { pinchD = 0; });
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
 
+let travelIdx = 0;
+function travelNext() {
+  const d = DISTRICTS[travelIdx++ % DISTRICTS.length];
+  player.pos.set(d.x, heightAt(d.x, d.z + 18), d.z + 18);
+  player.vel.set(0, 0, 0);
+  camYaw = 0;
+  toast('✈ ' + d.name.toUpperCase());
+  buzz(16);
+}
 document.querySelectorAll('#mobile .btns button').forEach((b) => {
-  b.addEventListener('click', () => {
-    const a = b.dataset.act;
-    if (a === 'jump') { player.vel.y = 6.4; buzz(10); }
+  const a = b.dataset.act;
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (a === 'jump') { if (player.onGround || player.coyote > 0) { player.vel.y = player.sprint ? 7.8 : 6.6; player.onGround = false; player.coyote = 0; } buzz(10); }
     if (a === 'more') document.getElementById('mobile').classList.toggle('open');
     if (a === 'use') interact();
+    if (a === 'casino') casino.open();
+    if (a === 'travel') travelNext();
     if (a === 'car') toggleVehicle();
     if (a === 'build') toggleBuild();
     if (a === 'cam') player.camMode = (player.camMode + 1) % 4;
     if (a === 'crouch') player.crouch = !player.crouch;
-    if (a === 'sprint') {
-      move.sprint = !move.sprint;
-      b.style.background = move.sprint ? '#39ff9b' : '';
-      b.style.color = move.sprint ? '#05130b' : '';
-    }
+    if (a === 'sprint') { move.sprint = true; b.classList.add('on'); }
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => {
+    if (a === 'sprint') { move.sprint = false; b.classList.remove('on'); }
   });
 });
 
 /* ============================ MOVEMENT / COLLISION ============================ */
+let colliderGrid = null, colliderCount = -1;
+function nearbyColliders(pos) {
+  if (!colliderGrid || colliderCount !== colliders.length) {
+    colliderGrid = new Map(); colliderCount = colliders.length;
+    for (const c of colliders) {
+      const p = c.mesh.position, span = Math.max(c.w, c.d) / 2 + 2;
+      for (let gx = Math.floor((p.x - span) / 24); gx <= Math.floor((p.x + span) / 24); gx++)
+        for (let gz = Math.floor((p.z - span) / 24); gz <= Math.floor((p.z + span) / 24); gz++) {
+          const key = gx + ',' + gz;
+          if (!colliderGrid.has(key)) colliderGrid.set(key, []);
+          colliderGrid.get(key).push(c);
+        }
+    }
+  }
+  return colliderGrid.get(Math.floor(pos.x / 24) + ',' + Math.floor(pos.z / 24)) || [];
+}
 function resolve(pos, radius) {
-  for (const c of colliders) {
+  for (const c of nearbyColliders(pos)) {
     const p = c.mesh.position;
     const dx = pos.x - p.x, dz = pos.z - p.z;
     const ox = c.w / 2 + radius - Math.abs(dx);
@@ -1569,8 +1609,8 @@ function resolve(pos, radius) {
 function updatePlayer(dt) {
   const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
   const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-  let ix = side - move.x * 1.2;
-  let iz = -fwd + move.y * 1.2;
+  let ix = side + move.x;
+  let iz = -fwd + move.y;
   const len = Math.hypot(ix, iz);
   if (len > 1) { ix /= len; iz /= len; }
 
@@ -1578,11 +1618,12 @@ function updatePlayer(dt) {
 
   player.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || move.sprint || stickSprint;
   const moving = len > 0.05;
-  const target = player.crouch ? 2.6 : player.sprint && moving ? 10.4 : moving ? (state.inventory.seedpotion ? 9.2 : 7.2) : 0;
+  const mag = Math.min(1, len);
+  const target = (player.crouch ? 3 : player.sprint && moving ? 13.5 : moving ? (state.inventory.seedpotion ? 10.5 : 8.6) : 0) * (moving ? Math.max(0.35, mag) : 1);
   const dir = new THREE.Vector3(ix, 0, iz).applyAxisAngle(new THREE.Vector3(0, 1, 0), camYaw);
-  const accel = player.onGround ? (target > 8 ? 26 : 40) : 10;
-  player.vel.x = lerp(player.vel.x, dir.x * target, clamp(accel * dt / 8, 0, 1));
-  player.vel.z = lerp(player.vel.z, dir.z * target, clamp(accel * dt / 8, 0, 1));
+  const damp = 1 - Math.exp(-dt * (player.onGround ? (moving ? 11 : 14) : 3.5));
+  player.vel.x = lerp(player.vel.x, dir.x * target, damp);
+  player.vel.z = lerp(player.vel.z, dir.z * target, damp);
   player.vel.y -= 19 * dt;
 
   if (player.onGround) player.coyote = 0.12; else player.coyote -= dt;
@@ -1608,7 +1649,7 @@ function updatePlayer(dt) {
   if (moving) {
     const targetYaw = Math.atan2(dir.x, dir.z);
     const turn = Math.atan2(Math.sin(targetYaw - player.yaw), Math.cos(targetYaw - player.yaw));
-    player.yaw += turn * (1 - Math.exp(-dt * 14));
+    player.yaw += turn * (1 - Math.exp(-dt * 18));
   }
   rig.position.copy(player.pos);
   footBlob.position.set(player.pos.x, heightAt(player.pos.x, player.pos.z) + 0.03, player.pos.z);
@@ -1666,13 +1707,13 @@ function updatePlayer(dt) {
   const cx = player.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
   const cz = player.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
   const cy = player.pos.y + lift + Math.sin(camPitch) * dist;
-  camera.position.lerp(_camTarget.set(cx, cy, cz), clamp(dt * (player.camMode === 0 ? 22 : 9), 0, 1));
+  camera.position.lerp(_camTarget.set(cx, cy, cz), 1 - Math.exp(-dt * (player.camMode === 0 ? 30 : 16)));
   camera.lookAt(player.pos.x, player.pos.y + (player.crouch ? 0.9 : 1.3), player.pos.z);
 
   // sprint widens the lens a touch; falls away when you stop
   player.fovKick = lerp(player.fovKick, player.sprint && moving && !state.inCar ? 7 : 0, clamp(dt * 4, 0, 1));
-  camera.fov = (isPortrait() || innerWidth < 820 ? 76 : 62) + player.fovKick;
-  camera.updateProjectionMatrix();
+  const wantFov = (isPortrait() || innerWidth < 820 ? 76 : 62) + player.fovKick;
+  if (Math.abs(camera.fov - wantFov) > 0.02) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
   rig.visible = player.camMode !== 0;
 }
 
@@ -1759,6 +1800,9 @@ const casino = createCasino({
   canOpen: () => state.playing,
 });
 document.getElementById('btnCasino').onclick = () => casino.open();
+const CASINO_DOOR = { x: -12.8, z: 0 };
+const casinoChip = document.getElementById('casinoChip');
+if (casinoChip) casinoChip.onclick = () => { setWaypoint(CASINO_DOOR.x, CASINO_DOOR.z); toast('🎰 follow the arrow to the CASINO'); };
 
 function plotText() {
   const { title, hint } = plotState;
@@ -1908,7 +1952,8 @@ function interact() {
     if (cp.kind === 'trophies') return toast(`${huntProgress.found.length} finds on record · keep filling the shelves`);
     if (cp.kind === 'profile' && cp.creator) return openProfile(cp.creator);
   }
-  const door = world.doors.find((d) => Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 3.4);
+  const door = world.doors.find((d) => Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < (d.kind === 'casino' ? 6 : 3.4));
+  if (door?.kind === 'casino') return casino.open();
   if (door) return enterInterior(door);
   const near = items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
   if (near) return collect(near);
@@ -1989,6 +2034,11 @@ function syncQuest() {
 }
 
 function stepQuests(typeId) {
+  { const x = px(-12.8), z = pz(0);
+    if (x > -10 && z > -10 && x < W + 10 && z < H + 10) {
+      mctx.fillStyle = '#e8b53c'; mctx.font = 'bold 11px sans-serif'; mctx.textAlign = 'center';
+      mctx.fillText('🎰', x, z + 4);
+    } }
   for (const n of npcSys.npcs) {
     if (!n.quest || n.quest.got >= n.quest.need || !n.quest.family.includes(typeId)) continue;
     n.quest.got++;
@@ -3475,7 +3525,8 @@ document.getElementById('btnMini').onclick = () => {
 
 /* ============================ TUTORIAL ============================ */
 const TUT = [
-  'WASD or the left stick to move. Shift sprints, Space jumps, Ctrl crouches.',
+  'Left stick / WASD move · push stick fully or hold RUN to sprint · drag right side to look.',
+  '🎰 CASINO is west of spawn — gold chip up top points the way. Tap it, follow the arrow, press USE at the door.',
   'Drag the mouse (or right side of the screen) to swing the camera. V cycles camera modes.',
   'Walk up to a glowing collectible and press E (or the E button) to take it.',
   'B opens build mode, C opens crafting. Everything you place, find or buy saves automatically.'
@@ -3766,6 +3817,10 @@ function animate() {
   }
   if (combo.n >= 2 && performance.now() - combo.at > 20000) combo.n = 0;
   if (state.playing && miniatureTick++ % 3 === 0) drawMini();
+  if (state.playing && casinoChip && miniatureTick % 12 === 0) {
+    const cd = Math.round(Math.hypot(player.pos.x - CASINO_DOOR.x, player.pos.z - CASINO_DOOR.z));
+    casinoChip.textContent = cd < 7 ? '🎰 CASINO · tap USE' : `🎰 CASINO ${cd}m`;
+  }
   if (state.playing && waypoint && !stickId && !inside) {
     const dx = waypoint.x - player.pos.x, dz = waypoint.z - player.pos.z;
     const d = Math.hypot(dx, dz);
@@ -3777,8 +3832,8 @@ function animate() {
       camYaw += clamp(turn, -2.4 * dt, 2.4 * dt);
       const wx = dx / d, wz = dz / d;
       const c = Math.cos(camYaw), s = Math.sin(camYaw);
-      move.x = -(wx * c - wz * s) / 1.2;
-      move.y = (wx * s + wz * c) / 1.2;
+      move.x = wx * c - wz * s;
+      move.y = wx * s + wz * c;
       stickSprint = false;
     }
     wpDist.textContent = Math.round(d) + 'm';
@@ -3791,16 +3846,21 @@ function animate() {
     const talk = beat ? null : npcSys.nearest(player.pos);
     const pick = talk || beat ? null : items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
     if (pick && !talk && pick.position.distanceTo(player.pos) < 1.7) { collect(pick); buzz(16); }
-    if (infected) hintEl.innerHTML = '<b>E</b> scan infected';
+    const useKey = coarse ? 'USE' : 'E';
+    const nearCasino = Math.hypot(player.pos.x - CASINO_DOOR.x, player.pos.z - CASINO_DOOR.z) < 7;
+    let hintHtml = '';
+    if (nearCasino) hintHtml = `<b>${useKey}</b> 🎰 enter CASINO`;
+    else if (infected) hintHtml = `<b>${useKey}</b> scan infected`;
     else if (state.missions.outbreak?.started && !state.missions.outbreak.complete &&
       state.missions.outbreak.scanned.length >= 3 && Math.hypot(player.pos.x, player.pos.z + 19) < 4)
-      hintEl.innerHTML = '<b>E</b> deliver field report';
-    else if (beat) hintEl.innerHTML = '<b>E</b> ' + beat.text;
-    else if (talk) hintEl.innerHTML = '<b>E</b> talk to ' + talk.name;
-    else if (pick) hintEl.innerHTML = '<b>E</b> take ' + pick.userData.name;
+      hintHtml = `<b>${useKey}</b> deliver field report`;
+    else if (beat) hintHtml = `<b>${useKey}</b> ` + beat.text;
+    else if (talk) hintHtml = `<b>${useKey}</b> talk to ` + talk.name;
+    else if (pick) hintHtml = `<b>${useKey}</b> take ` + pick.userData.name;
     const report = state.missions.outbreak?.started && !state.missions.outbreak.complete &&
       state.missions.outbreak.scanned.length >= 3 && Math.hypot(player.pos.x, player.pos.z + 19) < 4;
-    hintEl.classList.toggle('hidden', !infected && !report && !beat && !talk && !pick);
+    if (hintEl._h !== hintHtml) { hintEl._h = hintHtml; hintEl.innerHTML = hintHtml; }
+    hintEl.classList.toggle('hidden', !hintHtml);
   } else hintEl.classList.add('hidden');
   if (state.playing) npcSys.update(dt, player.pos);
 
@@ -3808,7 +3868,7 @@ function animate() {
   skyState.t = (skyState.t + dt / 480) % 1;
   skyTick += dt;
   if (skyTick > 0.1) { skyTick = 0; paintSky(); }
-  clockEl.textContent = (() => {
+  if ((miniatureTick & 15) === 0) clockEl.textContent = (() => {
     const mins = Math.floor(skyState.t * 1440);
     const h = String(Math.floor(mins / 60)).padStart(2, '0');
     const m = String(mins % 60).padStart(2, '0');
@@ -3834,6 +3894,7 @@ function animate() {
   const t = performance.now() * 0.0009;
   for (let i = 0; i < trees.length; i++) {
     const tr = trees[i];
+    if (Math.abs(tr.position.x - player.pos.x) > 90 || Math.abs(tr.position.z - player.pos.z) > 90) continue;
     tr.rotation.z = Math.sin(t + i) * 0.03 * skyState.wind;
   }
 
@@ -3850,12 +3911,12 @@ function animate() {
     const [cx, cz] = key.split(',').map(Number);
     const dist = Math.hypot(cx * CELLS + CELLS / 2 - camera.position.x, cz * CELLS + CELLS / 2 - camera.position.z);
     // Keep cells visible until their far edges disappear into the fog.
-    grp.visible = dist < scene.fog.far + CELLS * 1.5;
+    grp.visible = dist < scene.fog.far + CELLS;
   }
 
   for (const it of items) {
     if (it.userData.taken) { it.visible = false; continue; }
-    it.visible = it.position.distanceTo(camera.position) < 135;
+    it.visible = it.position.distanceToSquared(camera.position) < 12100;
   }
 
   if (window.__smoke) {
@@ -4127,8 +4188,9 @@ function pause() {
 /* ============================ SETTINGS ============================ */
 var renderScale = 1, fpsSamples = 0, fpsTime = 0;
 function applyQuality() {
-  const ratio = settings.quality === 'high' ? Math.min(devicePixelRatio, 2) :
-    settings.quality === 'low' ? 1 : Math.min(Math.max(devicePixelRatio, 1), 1.5);
+  const cap = coarse ? 1.25 : 1.5;
+  const ratio = settings.quality === 'high' ? Math.min(devicePixelRatio, coarse ? 1.5 : 2) :
+    settings.quality === 'low' ? 0.85 : Math.min(Math.max(devicePixelRatio, 1), cap);
   renderer.setPixelRatio(ratio * (settings.quality === 'normal' ? renderScale : 1));
   renderer.shadowMap.enabled = settings.quality !== 'low';
   // The renderer controls shadows globally. Keep each object's shadow settings
@@ -4159,10 +4221,10 @@ function watchFps(dt) {
   if (settings.quality !== 'normal') return;
   fpsSamples++;
   fpsTime += dt;
-  if (fpsTime < 4) return;
+  if (fpsTime < 2.5) return;
   const fps = fpsSamples / fpsTime;
   fpsSamples = 0; fpsTime = 0;
-  const next = fps < 32 ? Math.max(0.8, renderScale - 0.1) :
+  const next = fps < 38 ? Math.max(0.62, renderScale - 0.12) :
     fps > 55 ? Math.min(1, renderScale + 0.05) : renderScale;
   if (Math.abs(next - renderScale) > 0.001) { renderScale = next; applyQuality(); }
 }

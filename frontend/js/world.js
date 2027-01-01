@@ -420,6 +420,75 @@ export function createWorld(scene, rnd) {
     }
   }
 
+  /* Physical casino beside spawn (0,24 looking north): impossible to miss. */
+  function casino() {
+    const x = -26, z = 0;
+    box(x, z, 24, 18, 13, M.purple);
+    box(x, z, 26, 20, 1.2, M.gold, { y: heightAt(x, z) + 13 });
+    box(x + 12.3, z, 0.7, 7, 7, M.glass, { lift: 0.02 });
+    sign(x + 12.8, z, '🎰 CASINO', '#e8b53c', Math.PI / 2, 2.4);
+    sign(x, z + 9.4, '🎰 CASINO · SELFMADE', '#e8b53c', 0, 2.0);
+    sign(x, z - 9.4, 'SLOTS · VIRTUAL BUDS', '#39ff9b', Math.PI, 1.5);
+    // slot-machine row + carpet + lamps on the spawn-facing east side
+    const slotMats = [M.neon, M.violet, M.gold];
+    for (let i = 0; i < 5; i++) {
+      box(x + 14.5, z - 8 + i * 4, 1.6, 2.2, 3.2, M.dark);
+      box(x + 15.4, z - 8 + i * 4, 0.25, 1.5, 1.5, slotMats[i % 3], { y: heightAt(x, z) + 1.5 });
+    }
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(16, 7),
+      new THREE.MeshStandardMaterial({ color: '#5b1a6e', roughness: 0.95 }));
+    carpet.rotation.x = -Math.PI / 2;
+    carpet.position.set(x + 19, heightAt(x + 19, z) + 0.32, z);
+    put(carpet, x + 19, z);
+    for (const dz of [-6, 6]) {
+      box(x + 15, z + dz, 0.5, 0.5, 6, M.gold);
+      box(x + 15, z + dz, 1.1, 1.1, 1.1, M.neon, { y: heightAt(x, z) + 6 });
+    }
+    const glow = new THREE.PointLight('#e8b53c', 5, 46);
+    glow.position.set(x + 16, heightAt(x, z) + 7, z); scene.add(glow);
+    doors.push({ x: x + 13.2, z, kind: 'casino', name: 'CASINO' });
+    landmarks.push({ x, z, name: 'Casino' });
+  }
+
+  /* Fill the empty land between districts: neighbourhood blocks, roadside
+     lamps/stalls/billboards along every spoke so no drive is through nothing. */
+  function infill() {
+    const names = ['SMOKERZ', 'SELFMADE', 'SEKTION', 'GOAT', 'TRAP', 'MONEY TREE', 'UNDERGROUND'];
+    const mats = [M.concrete, M.dark, M.purple, M.glass];
+    let n = 0;
+    for (let gx = -342; gx <= 342; gx += 34) {
+      for (let gz = -342; gz <= 342; gz += 34) {
+        const x = gx + (rnd() - 0.5) * 10, z = gz + (rnd() - 0.5) * 10;
+        if (Math.hypot(x, z) > 372 || Math.hypot(x, z) < 78) continue;
+        if (onRoad(x, z)) continue;
+        if (DISTRICTS.some((d) => Math.hypot(x - d.x, z - d.z) < d.r + 14)) continue;
+        if (rnd() < 0.18) { tree(x, z, 0.9 + rnd() * 0.7); tree(x + 5, z + 4, 0.7); continue; }
+        const w = 11 + rnd() * 7, dpt = 11 + rnd() * 7, h = 8 + rnd() * 22;
+        box(x, z, w, dpt, h, mats[Math.floor(rnd() * mats.length)]);
+        if (rnd() < 0.35) sign(x, z + dpt / 2 + 0.4, names[n % names.length], n % 2 ? '#39ff9b' : '#e8b53c', 0, 0.85);
+        if (rnd() < 0.6) tree(x + w / 2 + 3, z + dpt / 2 + 2, 0.65 + rnd() * 0.5);
+        n++;
+      }
+    }
+    // roadside dressing along each district spoke
+    for (const d of DISTRICTS.slice(1)) {
+      const len = Math.hypot(d.x, d.z), ux = d.x / len, uz = d.z / len, px = -uz, pz = ux;
+      for (let t = 52; t < len - 26; t += 27) {
+        for (const side of [-1, 1]) {
+          const x = ux * t + px * side * 10.5, z = uz * t + pz * side * 10.5;
+          const pick = rnd();
+          if (pick < 0.45) {
+            box(x, z, 0.35, 0.35, 5.2, M.dark);
+            box(x, z, 0.8, 0.8, 0.8, side > 0 ? M.neon : M.gold, { y: heightAt(x, z) + 5.1 });
+          } else if (pick < 0.75) {
+            box(x, z, 5, 4, 3, M.wood);
+            box(x, z, 5.6, 4.6, 0.3, rnd() < 0.5 ? M.violet : M.gold, { y: heightAt(x, z) + 3.1 });
+          } else tree(x, z, 0.8 + rnd() * 0.6);
+        }
+      }
+    }
+  }
+
   function sektion() {
     const C = 54;
     for (let bx = -C; bx < C; bx += 18) {
@@ -572,6 +641,7 @@ export function createWorld(scene, rnd) {
     put(sign, d.x, d.z + 26);
   }
 
+  casino(); infill();
   sektion(); trap(); green(); estates(); tunnels(); creator();
   docks(); bazaar(); arena(); dressing();
   // Roof caps give taller buildings a finished silhouette.

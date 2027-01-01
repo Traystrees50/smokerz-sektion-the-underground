@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node backend/server.js",
-    "test": "node tests/smoke.mjs"
+    "test": "node tests/audio.mjs && node tests/smoke.mjs"
   },
   "dependencies": {
     "express": "^4.19.2",

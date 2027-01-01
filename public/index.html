@@ -211,6 +211,7 @@
       <button class="primary" id="resume">resume</button>
       <button class="ghost" id="openWardrobe">wardrobe</button>
       <button class="ghost" id="pauseStreams">watch streams</button>
+      <button class="ghost" id="pauseRadio">radio &amp; audio</button>
       <button class="ghost" id="saveNow">save progress</button>
       <button class="ghost hidden" id="signOut">sign out</button>
       <div class="settings">
@@ -220,6 +221,27 @@
       </div>
       <button class="ghost" id="toMenu">back to title</button>
       <p class="save" id="pauseNote"></p>
+    </div>
+  </section>
+
+  <section id="radioPanel" class="screen hidden">
+    <div class="panel small radioPanel">
+      <h2>SEKTION RADIO</h2>
+      <p class="save">Play your own audio while exploring, or open a live station in a new tab.</p>
+      <label class="radioFileLabel">Choose a local audio file
+        <input id="radioFile" type="file" accept="audio/*">
+      </label>
+      <p id="radioStatus" class="save" aria-live="polite">No local track selected</p>
+      <audio id="radioPlayer" controls preload="none"></audio>
+      <label class="radioVolume">Radio volume <input id="radioVolume" type="range" min="0" max="1" step="0.01"></label>
+      <button class="ghost" id="radioClear">stop and clear</button>
+      <h2>FREE STATIONS</h2>
+      <div class="radioLinks">
+        <a href="https://somafm.com/fluid/" target="_blank" rel="noopener noreferrer">SomaFM Fluid · instrumental hip-hop</a>
+        <a href="https://www.sphereofhiphop.com/radio/" target="_blank" rel="noopener noreferrer">Sphere of Hip-Hop Radio</a>
+        <a href="https://www.pandora.com/" target="_blank" rel="noopener noreferrer">Pandora · open player</a>
+      </div>
+      <button class="primary" id="closeRadio">back to menu</button>
     </div>
   </section>
 

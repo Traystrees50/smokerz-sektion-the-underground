@@ -1,160 +1,121 @@
-// Tiny WebAudio synth: one blip per rarity, no sample files needed.
-let ctx = null;
-
+// Short, synthesized game effects. No continuous music or ambient oscillator.
+let ctx, master, compressor, noiseBuffer, engineVoice;
+let enabled = true;
 const BASE = { common: 520, uncommon: 620, rare: 720, epic: 840, legendary: 980, mythic: 1180 };
 
-export function blip(rarity) {
+function audio() {
+  if (!enabled) return null;
   try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const base = BASE[rarity] || BASE.common;
-    osc.type = rarity === 'mythic' || rarity === 'legendary' ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(base, t);
-    osc.frequency.exponentialRampToValueAtTime(base * 1.9, t + 0.16);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.36);
-    if (rarity === 'legendary' || rarity === 'mythic') {
-      const o2 = ctx.createOscillator();
-      const g2 = ctx.createGain();
-      o2.type = 'sine';
-      o2.frequency.setValueAtTime(base * 1.5, t + 0.08);
-      g2.gain.setValueAtTime(0.0001, t + 0.08);
-      g2.gain.exponentialRampToValueAtTime(0.14, t + 0.1);
-      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-      o2.connect(g2).connect(ctx.destination);
-      o2.start(t + 0.08);
-      o2.stop(t + 0.55);
+    if (!ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return null;
+      ctx = new AudioContext();
+      master = ctx.createGain();
+      master.gain.value = 0.42;
+      compressor = ctx.createDynamicsCompressor();
+      master.connect(compressor).connect(ctx.destination);
+      noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
-  } catch {}
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  } catch { return null; }
 }
 
-const STEP = { walk: [150, 90, 0.05], run: [210, 110, 0.075], land: [110, 55, 0.12], jump: [300, 520, 0.06] };
+export function setSoundEnabled(on) {
+  enabled = Boolean(on);
+  if (!ctx) return;
+  master.gain.setTargetAtTime(enabled ? 0.42 : 0, ctx.currentTime, 0.025);
+  if (!enabled) engine(false);
+}
+
+function tone(c, from, to, duration, volume, type = 'sine', delay = 0) {
+  const t = c.currentTime + delay;
+  const osc = c.createOscillator(), gain = c.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, t);
+  osc.frequency.exponentialRampToValueAtTime(to, t + duration);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + Math.min(0.015, duration / 4));
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  osc.connect(gain).connect(master);
+  osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+  osc.start(t);
+  osc.stop(t + duration + 0.01);
+}
+
+function rustle(c, frequency, duration, volume) {
+  const t = c.currentTime;
+  const src = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+  src.buffer = noiseBuffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  src.connect(filter).connect(gain).connect(master);
+  src.onended = () => { src.disconnect(); filter.disconnect(); gain.disconnect(); };
+  src.start(t, Math.random()); src.stop(t + duration + 0.01);
+}
+
+export function blip(rarity) {
+  const c = audio();
+  if (!c) return;
+  const base = BASE[rarity] || BASE.common;
+  tone(c, base, base * 1.55, 0.22, 0.13);
+  if (rarity === 'legendary' || rarity === 'mythic') tone(c, base * 1.35, base * 1.35, 0.25, 0.08, 'sine', 0.09);
+}
 
 export function step(kind = 'walk') {
-  const [from, to, gain] = STEP[kind] || STEP.walk;
-  try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = kind === 'land' ? 'triangle' : 'square';
-    o.frequency.setValueAtTime(from, t);
-    o.frequency.exponentialRampToValueAtTime(to, t + (kind === 'land' ? 0.13 : 0.1));
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'land' ? 0.18 : 0.14));
-    o.connect(g).connect(ctx.destination);
-    o.start(t);
-    o.stop(t + 0.2);
-  } catch {}
+  const c = audio();
+  if (!c) return;
+  const land = kind === 'land';
+  rustle(c, land ? 460 : kind === 'run' ? 850 : 650, land ? 0.2 : 0.11, land ? 0.2 : 0.095);
 }
 
-// low ambient bed: filtered noise, very quiet
-let amb = null;
-export function ambient(on) {
-  try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    if (on && !amb) {
-      const len = 2 * ctx.sampleRate;
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 420;
-      const g = ctx.createGain();
-      g.gain.value = 0.016;
-      src.connect(lp).connect(g).connect(ctx.destination);
-      src.start();
-      amb = { src, g };
-    } else if (!on && amb) {
-      amb.src.stop();
-      amb = null;
-    }
-  } catch {}
-}
-
-// slow two-note pad bed, starts with the world
-let pad = null;
-export function music(on) {
-  try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    if (on && !pad) {
-      const gain = ctx.createGain();
-      gain.gain.value = 0.0;
-      gain.connect(ctx.destination);
-      const oscs = [110, 164.8, 220].map((f, i) => {
-        const o = ctx.createOscillator();
-        o.type = i === 2 ? 'sine' : 'triangle';
-        o.frequency.value = f;
-        const g = ctx.createGain();
-        g.gain.value = i === 2 ? 0.25 : 0.5;
-        const lfo = ctx.createOscillator();
-        lfo.frequency.value = 0.05 + i * 0.03;
-        const lg = ctx.createGain();
-        lg.gain.value = 0.22;
-        lfo.connect(lg).connect(g.gain);
-        lfo.start();
-        o.connect(g).connect(gain);
-        o.start();
-        return { o, lfo };
-      });
-      gain.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 4);
-      pad = { gain, oscs };
-    } else if (!on && pad) {
-      pad.oscs.forEach(({ o, lfo }) => { try { o.stop(); lfo.stop(); } catch {} });
-      pad = null;
-    }
-  } catch {}
-}
-
-// vehicle engine hum, pitch follows speed
-let eng = null;
-export function engine(on, speed = 0) {
-  try {
-    if (!ctx) return;
-    if (on && !eng) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sawtooth';
-      o.frequency.value = 60;
-      g.gain.value = 0.0001;
-      o.connect(g).connect(ctx.destination);
-      o.start();
-      g.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 0.3);
-      eng = { o, g };
-    } else if (!on && eng) {
-      eng.g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
-      const e = eng; eng = null;
-      setTimeout(() => { try { e.o.stop(); } catch {} }, 260);
-    } else if (on && eng) {
-      eng.o.frequency.setTargetAtTime(52 + Math.min(90, Math.abs(speed) * 4), ctx.currentTime, 0.15);
-      eng.g.gain.setTargetAtTime(0.04 + Math.min(0.05, Math.abs(speed) * 0.003), ctx.currentTime, 0.2);
-    }
-  } catch {}
-}
-
-// UI click
 export function click() {
-  try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(520, t);
-    o.frequency.exponentialRampToValueAtTime(300, t + 0.05);
-    g.gain.setValueAtTime(0.05, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
-    o.connect(g).connect(ctx.destination);
-    o.start(t); o.stop(t + 0.09);
-  } catch {}
+  const c = audio();
+  if (c) tone(c, 480, 340, 0.055, 0.055);
+}
+
+export function action(kind) {
+  const c = audio();
+  if (!c) return;
+  if (kind === 'vehicle') {
+    rustle(c, 1200, 0.16, 0.12);
+    tone(c, 180, 110, 0.12, 0.055, 'triangle');
+  } else if (kind === 'mission') {
+    tone(c, 620, 720, 0.14, 0.1);
+    tone(c, 820, 960, 0.2, 0.09, 'sine', 0.12);
+  }
+}
+
+// Filtered engine noise only while moving. It fades out at a standstill.
+export function engine(on, speed = 0) {
+  if (on && enabled && Math.abs(speed) >= 1) audio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  if (!on || !enabled || Math.abs(speed) < 1) {
+    if (engineVoice) {
+      const v = engineVoice;
+      engineVoice = null;
+      v.gain.gain.setTargetAtTime(0, t, 0.055);
+      v.src.onended = () => { v.src.disconnect(); v.filter.disconnect(); v.gain.disconnect(); };
+      v.src.stop(t + 0.3);
+    }
+    return;
+  }
+  if (!engineVoice) {
+    const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = noiseBuffer; src.loop = true;
+    filter.type = 'bandpass'; filter.Q.value = 0.8;
+    gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(master);
+    src.start();
+    engineVoice = { src, filter, gain };
+  }
+  const v = engineVoice;
+  v.filter.frequency.setTargetAtTime(110 + Math.min(300, Math.abs(speed) * 12), t, 0.12);
+  v.gain.gain.setTargetAtTime(0.045 + Math.min(0.055, Math.abs(speed) * 0.002), t, 0.12);
 }

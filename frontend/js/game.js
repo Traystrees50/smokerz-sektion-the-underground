@@ -4,7 +4,8 @@ import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
 import { createStory } from './story.js';
 import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
-import { blip, step, ambient, music, click, engine } from '../audio/sfx.js';
+import { blip, step, click, engine, action, setSoundEnabled } from '../audio/sfx.js';
+import { initRadio } from './radio.js';
 import { API, WS_URL } from './api.js';
 import * as Auth from './auth.js';
 import { createNPCs } from './npcs.js';
@@ -1386,6 +1387,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) keys.
 
 let camYaw = 0, camPitch = 0.10, dragging = false, lastX = 0, lastY = 0;
 const settings = { sens: Number(localStorage.getItem('sz-sens') || 5), quality: localStorage.getItem('sz-q') || 'normal', sound: localStorage.getItem('sz-snd') !== '0' };
+setSoundEnabled(settings.sound);
+initRadio();
+document.addEventListener('visibilitychange', () => { if (document.hidden) engine(false); });
 const isTouch = matchMedia('(hover: none)').matches;
 canvas.addEventListener('mousedown', (e) => {
   if (state.buildMode && e.button === 0) { placeBlock(); return; }
@@ -1628,7 +1632,8 @@ function toggleVehicle() {
   if (state.inCar) {
     const v = state.inCar;
     state.inCar = null;
-    if (settings.sound) engine(false);
+    engine(false);
+    action('vehicle');
     player.pos.set(v.mesh.position.x + 2.2, heightAt(v.mesh.position.x + 2.2, v.mesh.position.z), v.mesh.position.z);
     rig.visible = true;
     return;
@@ -1636,6 +1641,7 @@ function toggleVehicle() {
   const v = nearestVehicle();
   if (!v) return toast('no ride nearby');
   state.inCar = v;
+  action('vehicle');
   v.yaw = player.yaw;
   rig.visible = false;
   toast(v.type === 'bike' ? 'bike' : 'car');
@@ -2059,7 +2065,7 @@ function completeMission(m) {
   addXp(prog, m.xp, levelUp);
   if (m.unlock) grant(m.unlock);
   toast(`MISSION DONE · ${m.title} · +${m.buds} buds +${m.xp} xp`);
-  blip('epic');
+  action('mission');
   checkAch(); syncHud(); save();
 }
 
@@ -3101,6 +3107,14 @@ document.getElementById('closeStream').onclick = () => {
 document.getElementById('openStreams').onclick = () => openStreams();
 document.getElementById('pauseStreams').onclick = () => { document.getElementById('pause').classList.add('hidden'); openStreams(); };
 window.__openStreams = openStreams;
+document.getElementById('pauseRadio').onclick = () => {
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('radioPanel').classList.remove('hidden');
+};
+document.getElementById('closeRadio').onclick = () => {
+  document.getElementById('radioPanel').classList.add('hidden');
+  document.getElementById('pause').classList.remove('hidden');
+};
 
 
 /* ============================ MINIMAP ============================ */
@@ -3372,6 +3386,7 @@ async function pollPlayers() {
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
+  if (!state.playing || document.hidden) engine(false);
   const frameDt = clock.getDelta();
   const dt = Math.min(frameDt, 0.05);
   surveyMarker.visible = false;
@@ -3767,7 +3782,6 @@ document.getElementById('play').onclick = async () => {
   pollPlayers();
   setInterval(pollPlayers, 8000);
   setTimeout(() => load.classList.add('hidden'), 1100);
-  if (settings.sound) { ambient(true); music(true); }
   setInterval(save, 20000);
   mini.classList.toggle('hidden', !miniOn);
   if (!localStorage.getItem('sz-tut')) setTimeout(showTut, 500);
@@ -3813,7 +3827,7 @@ function applyQuality() {
     fpsSamples = 0; fpsTime = 0; qualityLocked = false;
     applyQuality();
   };
-  snd.onchange = () => { settings.sound = snd.checked; localStorage.setItem('sz-snd', settings.sound ? '1' : '0'); ambient(settings.sound); };
+  snd.onchange = () => { settings.sound = snd.checked; localStorage.setItem('sz-snd', settings.sound ? '1' : '0'); setSoundEnabled(settings.sound); };
 }
 applyQuality();
 

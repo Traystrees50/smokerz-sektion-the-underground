@@ -29,29 +29,32 @@ export const districtAt = (x, z) => DISTRICTS.find((d) => Math.hypot(x - d.x, z 
 export function heightAt(x, z) {
   const d = districtAt(x, z);
   const roll = Math.sin(x * 0.045) * Math.cos(z * 0.04) + Math.sin((x + z) * 0.019) * 0.7;
-  if (!d) return roll * 1.6;
+  const base = roll * 1.6;
+  if (!d) return base;
   const edge = 1 - Math.min(1, Math.hypot(x - d.x, z - d.z) / d.r);
+  let local = base;
   switch (d.id) {
     case 'sektion':
     case 'estates':
-      return roll * 0.5;
+      local = roll * 0.5; break;
     case 'trap':
-      return roll * 0.35;
+      local = roll * 0.35; break;
     case 'green':
-      return roll * 5.5 + Math.sin(x * 0.09) * 1.4 * edge;
+      local = roll * 5.5 + Math.sin(x * 0.09) * 1.4 * edge; break;
     case 'tunnels':
-      return roll * 4.2 - edge * 2.4;
+      local = roll * 4.2 - edge * 2.4; break;
     case 'creator':
-      return roll * 0.9;
+      local = roll * 0.9; break;
     case 'docks':
-      return roll * 0.3 - (1 - edge) * 0.6;
+      local = roll * 0.3 - (1 - edge) * 0.6; break;
     case 'bazaar':
-      return roll * 0.45;
+      local = roll * 0.45; break;
     case 'arena':
-      return roll * 0.5;
-    default:
-      return roll * 1.2;
+      local = roll * 0.5; break;
   }
+  const blend = Math.min(1, edge * d.r / 18);
+  const smooth = blend * blend * (3 - 2 * blend);
+  return base + (local - base) * smooth;
 }
 
 export const onRoad = (x, z) => {
@@ -68,7 +71,7 @@ export const onRoad = (x, z) => {
 };
 
 /* ---------------- materials ---------------- */
-import { facadeConcrete, facadeDark, facadeBrick } from './textures.js';
+import { facadeConcrete, facadeDark, facadeBrick, asphalt, windowGrid } from './textures.js';
 
 const M = {
   concrete: new THREE.MeshStandardMaterial({ map: facadeConcrete(), color: '#ffffff', roughness: 0.92 }),
@@ -161,42 +164,57 @@ export function createWorld(scene, rnd) {
   }
 
   /* ---------------- roads ---------------- */
-  const roadMat = new THREE.MeshStandardMaterial({ color: '#333a41', roughness: 1 });
-  const paintMat = new THREE.MeshStandardMaterial({ color: '#c9d160', roughness: 0.8 });
-  function road(x1, z1, x2, z2, width = 11) {
-    const len = Math.hypot(x2 - x1, z2 - z1);
-    const ang = Math.atan2(x2 - x1, z2 - z1);
-    const seg = Math.ceil(len / 12);
-    for (let i = 0; i < seg; i++) {
-      const t = (i + 0.5) / seg;
-      const x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
-      const r = new THREE.Mesh(new THREE.PlaneGeometry(width, len / seg + 0.6), roadMat);
-      r.rotation.x = -Math.PI / 2; r.rotation.z = -ang;
-      r.position.set(x, heightAt(x, z) + 0.05, z);
-      put(r, x, z);
-      if (i % 2 === 0) {
-        const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.4), paintMat);
-        p.rotation.x = -Math.PI / 2; p.rotation.z = -ang;
-        p.position.set(x, heightAt(x, z) + 0.08, z);
-        put(p, x, z);
+  const roadTexture = asphalt();
+  roadTexture.repeat.set(1, 1);
+  const roadMat = new THREE.MeshStandardMaterial({ map: roadTexture, color: '#d0d6db', roughness: 0.94 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: '#d9c879', roughness: 0.86 });
+  const roadBatches = new Map();
+  // Build terrain-following ribbons and combine them by cell and material.
+  function ribbon(points, width, mat, lift) {
+    let distance = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const [a, b] = [points[i], points[i + 1]];
+      const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+      if (!len) continue;
+      const nx = dz / len * width / 2, nz = -dx / len * width / 2;
+      const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+      const key = cellOf(x, z) + ':' + mat.uuid;
+      if (!roadBatches.has(key)) roadBatches.set(key, { pos: [], uv: [], idx: [], mat, x, z });
+      const batch = roadBatches.get(key), start = batch.pos.length / 3;
+      for (const p of [a, b]) for (const side of [-1, 0, 1]) {
+        const px = p[0] + nx * side, pz = p[1] + nz * side;
+        batch.pos.push(px, heightAt(px, pz) + lift, pz);
+        batch.uv.push((side + 1) / 2, (distance + (p === a ? 0 : len)) / 8);
       }
+      batch.idx.push(start, start + 3, start + 1, start + 1, start + 3, start + 4,
+        start + 1, start + 4, start + 2, start + 2, start + 4, start + 5);
+      distance += len;
     }
   }
-
-  function ring() {
-    const R = 320;
-    for (let a = 0; a < Math.PI * 2; a += 0.032) {
-      const x = Math.cos(a) * R, z = Math.sin(a) * R;
-      const r = new THREE.Mesh(new THREE.PlaneGeometry(11, 13), roadMat);
-      r.rotation.x = -Math.PI / 2; r.rotation.z = -a;
-      r.position.set(x, heightAt(x, z) + 0.05, z);
-      put(r, x, z);
+  function road(x1, z1, x2, z2, width = 11) {
+    const len = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(len / 3);
+    const point = t => [x1 + (x2 - x1) * t, z1 + (z2 - z1) * t];
+    ribbon(Array.from({ length: n + 1 }, (_, i) => point(i / n)), width, roadMat, 0.22);
+    for (let d = 3; d + 2.4 < len; d += 10) {
+      ribbon([point(d / len), point((d + 2.4) / len)], 0.22, paintMat, 0.27);
     }
   }
-
-  ring();
+  const ringPoints = Array.from({ length: 673 }, (_, i) => {
+    const a = i / 672 * Math.PI * 2;
+    return [Math.cos(a) * 320, Math.sin(a) * 320];
+  });
+  ribbon(ringPoints, 11, roadMat, 0.22);
   for (const d of DISTRICTS) road(0, 0, d.x, d.z, 11);
   road(0, 0, 0, 320, 13);
+  for (const b of roadBatches.values()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    g.setIndex(b.idx); g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, b.mat);
+    mesh.receiveShadow = true;
+    put(mesh, b.x, b.z);
+  }
 
   /* ---------------- districts ---------------- */
 
@@ -556,21 +574,11 @@ export function createWorld(scene, rnd) {
 
   sektion(); trap(); green(); estates(); tunnels(); creator();
   docks(); bazaar(); arena(); dressing();
-  // window strips so towers read as buildings
+  // Roof caps give taller buildings a finished silhouette.
   {
-    const winMat = new THREE.MeshBasicMaterial({ color: '#b8ecff', transparent: true, opacity: 0.5, toneMapped: false });
-    for (const c of colliders.slice(0, 240)) {
-      if (c.w < 6 || c.h < 8) continue;
-      const b = c.mesh;
-      for (let k = 1; k < Math.min(7, Math.floor(c.h / 4)); k++) {
-        const s = new THREE.Mesh(new THREE.PlaneGeometry(c.w * 0.7, 0.5), winMat);
-        s.position.set(b.position.x, b.position.y - c.h / 2 + k * 3.3, b.position.z + c.d / 2 + 0.07);
-        put(s, b.position.x, b.position.z);
-      }
-    }
     const lipMat = new THREE.MeshStandardMaterial({ color: '#8d99a5', roughness: 0.9 });
-    for (const c of colliders.slice(0, 240)) {
-      if (c.w < 6 || c.h < 8) continue;
+    for (const c of colliders.slice()) {
+      if (c.w < 6 || c.d < 6 || c.h < 8) continue;
       const lip = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.4, 0.35, c.d + 0.4), lipMat);
       lip.position.set(c.mesh.position.x, c.mesh.position.y + c.h / 2 - 0.3, c.mesh.position.z);
       put(lip, c.mesh.position.x, c.mesh.position.z);
@@ -584,6 +592,65 @@ export function createWorld(scene, rnd) {
   sign(0, -22.1, 'SEKTION HQ', '#39ff9b', 0, 1.2);
   doors.push({ x: 0, z: -21.8, kind: 'hq', name: 'HQ' });
   landmarks.push({ x: 0, z: -30, name: 'Sektion HQ' });
+
+  // Four window facades per building, rendered in a single instanced draw.
+  {
+    const buildings = colliders.filter(c => c.w >= 6 && c.d >= 6 && c.h >= 8);
+    const facade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshStandardMaterial({ map: windowGrid(), alphaTest: 0.5, roughness: 0.36, metalness: 0.24,
+        emissive: '#23343b', emissiveIntensity: 0.12 }), buildings.length * 4);
+    const dummy = new THREE.Object3D();
+    let n = 0;
+    for (const c of buildings) {
+      const p = c.mesh.position;
+      for (const [dx, dz, angle, width] of [
+        [0, c.d / 2 + 0.055, 0, c.w], [0, -c.d / 2 - 0.055, Math.PI, c.w],
+        [c.w / 2 + 0.055, 0, Math.PI / 2, c.d], [-c.w / 2 - 0.055, 0, -Math.PI / 2, c.d]
+      ]) {
+        dummy.position.set(p.x + dx, p.y + c.h * 0.04, p.z + dz);
+        dummy.rotation.set(0, angle, 0);
+        dummy.scale.set(width * 0.91, c.h * 0.83, 1);
+        dummy.updateMatrix();
+        facade.setMatrixAt(n++, dummy.matrix);
+      }
+    }
+    facade.instanceMatrix.needsUpdate = true;
+    facade.receiveShadow = true;
+    scene.add(facade);
+  }
+
+  // Batch static boxes by material within each cell. Collider meshes retain
+  // their transforms for physics even after their render copies are batched.
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const transform = new THREE.Object3D();
+  for (const group of chunks.values()) {
+    const batches = new Map();
+    for (const mesh of group.children) {
+      if (!mesh.isMesh || mesh.geometry.type !== 'BoxGeometry' || Array.isArray(mesh.material)) continue;
+      const key = mesh.material.uuid + ':' + mesh.castShadow + ':' + mesh.receiveShadow;
+      if (!batches.has(key)) batches.set(key, []);
+      batches.get(key).push(mesh);
+    }
+    for (const meshes of batches.values()) {
+      if (meshes.length < 3) continue;
+      const first = meshes[0];
+      const batch = new THREE.InstancedMesh(unitBox, first.material, meshes.length);
+      batch.castShadow = first.castShadow; batch.receiveShadow = first.receiveShadow;
+      meshes.forEach((mesh, i) => {
+        const p = mesh.geometry.parameters;
+        transform.position.copy(mesh.position);
+        transform.quaternion.copy(mesh.quaternion);
+        transform.scale.set(p.width, p.height, p.depth).multiply(mesh.scale);
+        transform.updateMatrix();
+        batch.setMatrixAt(i, transform.matrix);
+        group.remove(mesh);
+        mesh.geometry.dispose();
+      });
+      batch.instanceMatrix.needsUpdate = true;
+      batch.computeBoundingSphere();
+      group.add(batch);
+    }
+  }
 
   return { colliders, chunks, doors, shops, landmarks, swayers, cellOf, put, box, sign, tree, rock, M };
 }

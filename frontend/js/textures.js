@@ -32,24 +32,13 @@ function speckle(g, count, colors, alpha) {
 }
 
 export function asphalt() {
-  const c = canvas();
-  const g = c.getContext('2d');
-  g.fillStyle = '#24292e';
-  g.fillRect(0, 0, S, S);
-  speckle(g, 900, ['#31383e', '#1b2024', '#3a4147'], 0.5);
-  // tar seams and patch repairs
-  g.strokeStyle = '#1b2024';
-  g.lineWidth = 3;
-  for (let i = 0; i < 3; i++) {
-    g.beginPath();
-    g.moveTo(Math.random() * S, 0);
-    g.bezierCurveTo(Math.random() * S, S / 3, Math.random() * S, (S / 3) * 2, Math.random() * S, S);
-    g.stroke();
-  }
-  g.fillStyle = '#2a3035';
-  g.globalAlpha = 0.6;
-  g.fillRect(S * 0.12, S * 0.55, S * 0.34, S * 0.22);
-  g.globalAlpha = 1;
+  const c = canvas(), g = c.getContext('2d');
+  g.fillStyle = '#30363b'; g.fillRect(0, 0, S, S);
+  // Fine aggregate and restrained straight repair seams.
+  speckle(g, 9500, ['#22282d', '#42494e', '#555b60'], 0.32);
+  g.strokeStyle = 'rgba(17,22,26,.25)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, 78); g.lineTo(86, 80); g.lineTo(174, 77); g.lineTo(S, 79); g.stroke();
+  g.fillStyle = 'rgba(25,30,34,.1)'; g.fillRect(135, 155, 42, 27);
   return finish(c, 6, 50);
 }
 
@@ -102,3 +91,35 @@ function facade(base, mortar, brick) {
 export function facadeConcrete() { return facade('#6a747d', '#525b63', '#7b858d'); }
 export function facadeDark() { return facade('#3a434b', '#2a3138', '#454f58'); }
 export function facadeBrick() { return facade('#5b3a48', '#3d2733', '#6b4756'); }
+
+// Neutral, seamless microtexture keeps the terrain's district colors visible.
+export function terrainGrain() {
+  const c = canvas(), g = c.getContext('2d');
+  const pixels = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const hash = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    const grain = hash - Math.floor(hash);
+    const wave = Math.sin(x / S * Math.PI * 8) * Math.cos(y / S * Math.PI * 6);
+    const v = Math.round(235 + grain * 17 + wave * 3);
+    const i = (y * S + x) * 4;
+    pixels.data.set([v, v, v, 255], i);
+  }
+  g.putImageData(pixels, 0, 0);
+  return finish(c, 100, 100);
+}
+
+export function windowGrid() {
+  const c = canvas(), g = c.getContext('2d');
+  for (let row = 0; row < 6; row++) for (let col = 0; col < 4; col++) {
+    const x = col * 64 + 8, y = row * (S / 6) + 5;
+    g.fillStyle = '#202a32'; g.fillRect(x, y, 48, 32);
+    g.fillStyle = (row * 7 + col * 3) % 5 === 0 ? '#a69b77' : '#577586';
+    g.fillRect(x + 3, y + 3, 42, 24);
+    g.fillStyle = '#8298a0'; g.fillRect(x + 3, y + 3, 42, 2);
+    g.fillStyle = '#283741'; g.fillRect(x + 23, y + 3, 2, 24);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

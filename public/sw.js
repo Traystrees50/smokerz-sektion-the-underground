@@ -1,6 +1,6 @@
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 const CACHE_PREFIX = 'sz-shell-' + encodeURIComponent(SCOPE_PATH) + '-';
-const SHELL = CACHE_PREFIX + 'v3';
+const SHELL = CACHE_PREFIX + 'v4';
 const CORE = ['./', './css/style.css', './js/game.js', './assets/mark.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
